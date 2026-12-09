@@ -1,5 +1,5 @@
 #!/bin/bash
-# DebTv Installer - Делаем из старого ноута пиздатую ТВ-приставку
+# DebTv Installer v0.2 - Делаем из старого ноута пиздатую ТВ-приставку
 # Запускать от root или с sudo на свежем Debian 13 (bare, без DE)
 
 set -e
@@ -13,27 +13,31 @@ apt update && apt upgrade -y
 apt install -y \
   xorg \
   openbox \
+  lightdm \
   python3 python3-pip python3-venv \
   git curl wget \
-  network-manager bluez \
+  network-manager network-manager-gnome \
+  bluez bluez-tools \
   pulseaudio pavucontrol \
   mesa-utils \
   firmware-atheros \
   firmware-misc-nonfree \
   unclutter xdotool wmctrl \
-  retroarch libretro-* \
+  retroarch libretro-core-info \
   chromium \
   mpv vlc \
   firefox-esr \
   flatpak \
-  joystick joycond \
+  joystick joycond xboxdrv \
   udev \
   plymouth \
-  lightdm \
-  build-essential python3-dev
+  build-essential python3-dev \
+  pcmanfm \
+  xterm \
+  fonts-dejavu
 
 # Для геймпадов
-apt install -y xboxdrv qjoypad antimicrox || true
+apt install -y antimicrox || true
 
 # Клонируем репо
 echo "📂 Клонируем DebTv..."
@@ -41,33 +45,35 @@ cd /opt
 rm -rf DebTv
 git clone https://github.com/loktevkostya98/DebTv.git
 cd DebTv
-chown -R $SUDO_USER:$SUDO_USER /opt/DebTv || true
+chown -R ${SUDO_USER:-root}:${SUDO_USER:-root} /opt/DebTv || true
 
 # Создаём venv для оболочки
 python3 -m venv /opt/DebTv/venv
-source /opt/DebTv/venv/bin/activate
-pip install --upgrade pip
-pip install PyQt6 requests psutil  # или другие зависимости по ходу
+/opt/DebTv/venv/bin/pip install --upgrade pip
+/opt/DebTv/venv/bin/pip install PyQt6 requests psutil
 
-# Настраиваем автостарт оболочки (пока заглушка)
+# Автостарт оболочки
+mkdir -p /etc/xdg/openbox
 cat > /etc/xdg/openbox/autostart << 'EOF'
 # DebTv autostart
-unclutter -idle 3 &
-# Запуск нашей оболочки (когда будет готова)
-# /opt/DebTv/venv/bin/python /opt/DebTv/shell/main.py &
+unclutter -idle 2 &
+/opt/DebTv/venv/bin/python /opt/DebTv/shell/main.py &
 EOF
 
 # Настройки для железа Acer B113
 echo "⚙️ Настраиваем под железо..."
-# WiFi, BT, звук, графика — допишем по мере надобности
+# Включаем сервисы
+systemctl enable NetworkManager bluetooth
+systemctl start NetworkManager bluetooth || true
 
-# Создаём пользователя если нужно
-# adduser tvuser || true
+# Геймпады
+if [ -f /opt/DebTv/scripts/setup_gamepads.sh ]; then
+  bash /opt/DebTv/scripts/setup_gamepads.sh || true
+fi
 
-echo "✅ Базовая установка готова!"
-echo "Дальше разрабатываем оболочку, магазин, эмуляторы..."
+echo "✅ Установка готова!"
+echo "Перезагрузи — оболочка стартует автоматически."
 echo "Репо: https://github.com/loktevkostya98/DebTv"
-echo "Перезагрузи и наслаждайся пиздатой приставкой! 🔥"
+echo "Делаем пиздато! 🔥"
 
-# Сделай скрипт исполняемым
-chmod +x /opt/DebTv/install.sh || true
+chmod +x /opt/DebTv/install.sh /opt/DebTv/scripts/*.sh 2>/dev/null || true
