@@ -1,0 +1,9 @@
+# DebTv Openbox autostart
+# Скрываем курсор
+ unclutter -idle 2 -root &
+
+# Запуск оболочки
+/opt/DebTv/venv/bin/python /opt/DebTv/shell/main.py &
+
+# Фоновые службы
+# TODO: автообновления приложений, мониторинг геймпадов
