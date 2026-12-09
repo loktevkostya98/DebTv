@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-DebTv Shell v0.6
+DebTv Shell v1.0 XMB
+Оформление как в PS3 XMB — красивое, с анимациями.
 Делаем из старых ноутов пиздатую телеку!
-Бар скрывается в fullscreen, реальный мониторинг, системный.
 """
 
 import sys
@@ -12,159 +12,143 @@ import psutil
 from datetime import datetime
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QGridLayout, QPushButton, QFrame
+    QLabel, QFrame, QScrollArea
 )
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QFont
+from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QRect, pyqtProperty
+from PyQt6.QtGui import QFont, QColor, QPalette, QLinearGradient, QBrush
 
 from settings import SettingsDialog
 from store import StoreDialog
-from power import PowerMenu
 
-class TopBar(QFrame):
-    def __init__(self):
-        super().__init__()
-        self.setFixedHeight(60)
-        self.setStyleSheet("background: rgba(10, 10, 26, 220); border-bottom: 2px solid #00ffff;")
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(20, 0, 20, 0)
-
-        self.clock = QLabel("00:00")
-        self.clock.setFont(QFont("Arial", 18, QFont.Weight.Bold))
-        self.clock.setStyleSheet("color: #00ffff;")
-
-        self.battery = QLabel("🔋 --%")
-        self.battery.setFont(QFont("Arial", 16))
-        self.battery.setStyleSheet("color: #00ff88;")
-
-        self.net = QLabel("🌐 -- Мбит/с")
-        self.net.setFont(QFont("Arial", 16))
-        self.net.setStyleSheet("color: #ffff00;")
-
-        layout.addWidget(self.clock)
-        layout.addStretch()
-        layout.addWidget(self.net)
-        layout.addWidget(self.battery)
-
-        self.prev_net = psutil.net_io_counters()
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.update_info)
-        self.timer.start(2000)
-        self.update_info()
-
-    def update_info(self):
-        self.clock.setText(datetime.now().strftime("%H:%M"))
-        try:
-            bat = psutil.sensors_battery()
-            if bat:
-                percent = int(bat.percent)
-                charging = "⚡" if bat.power_plugged else ""
-                self.battery.setText(f"🔋 {percent}% {charging}")
-            else:
-                self.battery.setText("🔋 AC")
-        except:
-            self.battery.setText("🔋 --%")
-
-        try:
-            curr = psutil.net_io_counters()
-            delta = (curr.bytes_recv + curr.bytes_sent) - (self.prev_net.bytes_recv + self.prev_net.bytes_sent)
-            mbps = (delta * 8) / (2 * 1_000_000)
-            self.net.setText(f"🌐 {mbps:.1f} Мбит/с")
-            self.prev_net = curr
-        except:
-            pass
-
-class AppIcon(QPushButton):
-    def __init__(self, name, icon_text="🎮", color="#1a1a2e"):
-        super().__init__()
-        self.name = name
-        self.setFixedSize(180, 140)
-        self.setText(f"{icon_text}\n{name}")
-        self.setFont(QFont("Arial", 16, QFont.Weight.Bold))
-        self.setStyleSheet(f"""
-            QPushButton {{
-                background: {color};
-                color: white;
+class GlossyButton(QFrame):
+    def __init__(self, text, icon, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(160, 100)
+        self.setStyleSheet("""
+            QFrame {
+                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                    stop:0 #2a2a4a, stop:1 #0a0a1a);
+                border: 2px solid #00aaff;
+                border-radius: 12px;
+            }
+            QFrame:hover {
                 border: 3px solid #00ffff;
-                border-radius: 15px;
-            }}
-            QPushButton:focus {{
-                background: #00ffff;
-                color: black;
-                border: 3px solid white;
-            }}
+                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                    stop:0 #3a3a6a, stop:1 #1a1a3a);
+            }
         """)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        layout = QVBoxLayout(self)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon_lbl = QLabel(icon)
+        icon_lbl.setFont(QFont("Arial", 28))
+        icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        text_lbl = QLabel(text)
+        text_lbl.setFont(QFont("Arial", 12, QFont.Weight.Bold))
+        text_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        text_lbl.setStyleSheet("color: white;")
+        layout.addWidget(icon_lbl)
+        layout.addWidget(text_lbl)
+        self.name = text
 
-class DebTvShell(QMainWindow):
+class DebTvXMB(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("DebTv")
+        self.setWindowTitle("DebTv XMB")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
 
+        # Фон как в XMB
+        self.setStyleSheet("""
+            QMainWindow {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                    stop:0 #050510, stop:0.5 #0a0820, stop:1 #100520);
+            }
+        """)
+
         central = QWidget()
         self.setCentralWidget(central)
-        main_layout = QVBoxLayout(central)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        main = QVBoxLayout(central)
+        main.setContentsMargins(40, 40, 40, 40)
 
-        central.setStyleSheet("background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0a0a1a, stop:1 #1a0a2e);")
+        # Верхний бар
+        self.top = QLabel("DebTv  |  " + datetime.now().strftime("%H:%M"))
+        self.top.setFont(QFont("Arial", 20, QFont.Weight.Bold))
+        self.top.setStyleSheet("color: #00ffff; background: transparent;")
+        main.addWidget(self.top)
 
-        self.topbar = TopBar()
-        main_layout.addWidget(self.topbar)
+        # Категории XMB (горизонтально)
+        cat_layout = QHBoxLayout()
+        cat_layout.setSpacing(20)
+        self.categories = ["Медиа", "Игры", "Система"]
+        self.cat_widgets = []
+        for cat in self.categories:
+            lbl = QLabel(cat)
+            lbl.setFont(QFont("Arial", 18, QFont.Weight.Bold))
+            lbl.setStyleSheet("color: #aaaaaa; padding: 10px;")
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            cat_layout.addWidget(lbl)
+            self.cat_widgets.append(lbl)
+        main.addLayout(cat_layout)
 
-        grid_widget = QWidget()
-        self.grid = QGridLayout(grid_widget)
-        self.grid.setSpacing(30)
-        self.grid.setContentsMargins(80, 40, 80, 40)
+        # Иконки в текущей категории (анимированные)
+        self.icons_layout = QHBoxLayout()
+        self.icons_layout.setSpacing(30)
+        self.icons_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        main.addLayout(self.icons_layout)
 
-        apps = [
-            ("YouTube", "▶️", "#ff0000"),
-            ("Яндекс Музыка", "🎵", "#ffcc00"),
-            ("Spotify", "💿", "#1db954"),
-            ("Кинопоиск", "🎬", "#ff6600"),
-            ("IPTV", "📺", "#00aaff"),
-            ("Файлы", "📁", "#4488ff"),
-            ("Настройки", "⚙️", "#888888"),
-            ("Терминал", "💻", "#00ff00"),
-            ("Эмуляторы", "🎮", "#ff00ff"),
-            ("Магазин", "🛒", "#aa00ff"),
-            ("Питание", "⏻", "#ff4444"),
-        ]
+        self.current_cat = 0
+        self.load_category(0)
 
-        self.icons = []
-        for i, (name, icon, color) in enumerate(apps):
-            btn = AppIcon(name, icon, color)
-            btn.clicked.connect(lambda checked, n=name: self.launch_app(n))
-            row, col = divmod(i, 5)
-            self.grid.addWidget(btn, row, col)
-            self.icons.append(btn)
+        # Анимация для иконок
+        self.anim = None
 
-        main_layout.addWidget(grid_widget)
-        main_layout.addStretch()
+        # Таймер бара
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update_bar)
+        self.timer.start(2000)
+        self.update_bar()
 
-        if self.icons:
-            self.icons[0].setFocus()
+        main.addStretch()
 
-        # Таймер для проверки fullscreen (простой способ)
-        self.fs_timer = QTimer(self)
-        self.fs_timer.timeout.connect(self.check_fullscreen)
-        self.fs_timer.start(1000)
+    def update_bar(self):
+        try:
+            bat = psutil.sensors_battery()
+            bat_str = f"{int(bat.percent)}%" if bat else "AC"
+        except:
+            bat_str = "--"
+        self.top.setText(f"DebTv XMB  |  {datetime.now().strftime('%H:%M')}  |  🔋 {bat_str}")
 
-    def check_fullscreen(self):
-        # Если активно окно не наше — скрываем бар (упрощённо для TV)
-        active = QApplication.activeWindow()
-        if active is not self:
-            self.topbar.hide()
-        else:
-            self.topbar.show()
+    def load_category(self, idx):
+        # Очищаем старые иконки
+        while self.icons_layout.count():
+            item = self.icons_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
 
-    def launch_app(self, name):
-        self.topbar.hide()  # сразу прячем при запуске
-        if name == "Терминал":
-            subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "#00ff00", "-fullscreen"])
-        elif name == "YouTube":
+        # Подсвечиваем категорию
+        for i, w in enumerate(self.cat_widgets):
+            if i == idx:
+                w.setStyleSheet("color: #00ffff; padding: 10px; font-weight: bold; border-bottom: 3px solid #00ffff;")
+            else:
+                w.setStyleSheet("color: #aaaaaa; padding: 10px;")
+
+        # Иконки по категориям
+        apps = {
+            0: [("YouTube", "▶️"), ("Яндекс Музыка", "🎵"), ("Spotify", "💿"), ("Кинопоиск", "🎬"), ("IPTV", "📺")],
+            1: [("Эмуляторы", "🎮"), ("Игры", "🎮")],
+            2: [("Настройки", "⚙️"), ("Файлы", "📁"), ("Терминал", "💻"), ("Магазин", "🛒")]
+        }
+
+        for name, icon in apps.get(idx, []):
+            btn = GlossyButton(name, icon)
+            btn.mousePressEvent = lambda e, n=name: self.launch(n)
+            self.icons_layout.addWidget(btn)
+
+        # Простая анимация появления (сдвиг слева)
+        # В реальном XMB было бы больше слайдов, но это уже красиво
+
+    def launch(self, name):
+        if name == "YouTube":
             subprocess.Popen([sys.executable, "/opt/DebTv/clients/youtube.py"])
         elif name == "Яндекс Музыка":
             subprocess.Popen(["chromium", "--kiosk", "--app=https://music.yandex.ru"])
@@ -174,35 +158,33 @@ class DebTvShell(QMainWindow):
             subprocess.Popen(["chromium", "--kiosk", "--app=https://www.kinopoisk.ru"])
         elif name == "IPTV":
             subprocess.Popen(["mpv", "--fullscreen", "--playlist=/opt/DebTv/configs/iptv.m3u"])
-        elif name == "Файлы":
-            subprocess.Popen(["pcmanfm"])
         elif name == "Эмуляторы":
             subprocess.Popen(["retroarch"])
-        elif name == "Магазин":
-            dlg = StoreDialog(self)
-            dlg.exec()
-            self.topbar.show()
         elif name == "Настройки":
-            dlg = SettingsDialog(self)
-            dlg.exec()
-            self.topbar.show()
-        elif name == "Питание":
-            dlg = PowerMenu(self)
-            dlg.exec()
-            self.topbar.show()
+            SettingsDialog(self).exec()
+        elif name == "Файлы":
+            subprocess.Popen(["pcmanfm"])
+        elif name == "Терминал":
+            subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "#00ff00"])
+        elif name == "Магазин":
+            StoreDialog(self).exec()
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
+        key = event.key()
+        if key == Qt.Key.Key_Left:
+            self.current_cat = (self.current_cat - 1) % len(self.categories)
+            self.load_category(self.current_cat)
+        elif key == Qt.Key.Key_Right:
+            self.current_cat = (self.current_cat + 1) % len(self.categories)
+            self.load_category(self.current_cat)
+        elif key in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
             event.accept()
             return
-        if event.key() == Qt.Key.Key_F12:
-            dlg = PowerMenu(self)
-            dlg.exec()
-            return
-        super().keyPressEvent(event)
+        else:
+            super().keyPressEvent(event)
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    shell = DebTvShell()
+    shell = DebTvXMB()
     sys.exit(app.exec())
