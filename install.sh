@@ -43,7 +43,7 @@ for pkg in \
   git curl wget ca-certificates gnupg \
   network-manager network-manager-gnome \
   bluez bluez-tools \
-  pipewire pipewire-pulse wireplumber pavucontrol \
+  pipewire pipewire-pulse wireplumber pavucontrol alsa-utils \
   mesa-utils \
   firmware-atheros firmware-misc-nonfree \
   unclutter xdotool wmctrl \
@@ -140,7 +140,12 @@ fi
 mkdir -p /etc/xdg/openbox
 cat > /etc/xdg/openbox/autostart << 'EOF'
 unclutter -idle 2 &
-/opt/DebTv/venv/bin/python /opt/DebTv/shell/xmb.py &
+mkdir -p /home/debtv/.config/debtv
+if [[ -x /opt/DebTv/venv/bin/python ]]; then
+  /opt/DebTv/venv/bin/python /opt/DebTv/shell/main.py >> /home/debtv/.config/debtv/shell.log 2>&1 &
+else
+  python3 /opt/DebTv/shell/main.py >> /home/debtv/.config/debtv/shell.log 2>&1 &
+fi
 EOF
 
 cp /opt/DebTv/configs/debtv.service /etc/systemd/system/ || true
