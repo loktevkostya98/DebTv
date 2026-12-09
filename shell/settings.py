@@ -46,8 +46,7 @@ class SettingsDialog(QDialog):
     def network_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.addWidget(QLabel("Настройки сети (Wi-Fi / Ethernet)"))
-        lay.addWidget(QLabel("TODO: nmcli / NetworkManager GUI интеграция"))
+        lay.addWidget(QLabel("Wi-Fi и кабель. Сети правятся штатным редактором."))
         btn = QPushButton("Открыть nm-connection-editor")
         btn.clicked.connect(lambda: os.system("nm-connection-editor &"))
         lay.addWidget(btn)
@@ -76,8 +75,7 @@ class SettingsDialog(QDialog):
     def gamepad_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.addWidget(QLabel("Настройка геймпадов: Xbox 360/One, PS3 (BT), PS4"))
-        lay.addWidget(QLabel("TODO: joycond / xboxdrv / bluetoothctl интеграция"))
+        lay.addWidget(QLabel("Геймпады Xbox, PlayStation и прочие /dev/input/js*"))
         chk = QCheckBox("Включить поддержку геймпадов в меню")
         chk.setChecked(True)
         lay.addWidget(chk)

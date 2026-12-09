@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""DebTv XMB. Категории: Фильмы, Музыка, ТВ, Игры, Система."""
+"""DebTv XMB. Горизонтальные разделы, колонка пунктов, волна на фоне."""
 
 import glob
+import math
 import os
 import shutil
 import struct
@@ -10,12 +11,11 @@ import sys
 import time
 
 import psutil
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow,
-    QScrollArea, QVBoxLayout, QWidget,
+from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF
+from PyQt6.QtGui import (
+    QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient,
 )
+from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget
 
 sys.path.insert(0, "/opt/DebTv/clients")
 sys.path.insert(0, "/opt/DebTv/shell")
@@ -34,6 +34,14 @@ from web import open_web  # noqa: E402
 NAV_KEYS = {
     Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down,
     Qt.Key.Key_F12, Qt.Key.Key_Escape, Qt.Key.Key_F4,
+}
+
+CAT_COLOR = {
+    "films": "#ff6a4a",
+    "music": "#ffcc33",
+    "tv": "#3ec6ff",
+    "games": "#7dff9a",
+    "system": "#c9a6ff",
 }
 
 
@@ -80,52 +88,126 @@ class PadReader:
         return out
 
 
-class ItemButton(QFrame):
-    def __init__(self, item, launch, parent=None):
-        super().__init__(parent)
-        self.item = item
-        self._launch = launch
-        self.setFixedSize(420, 64)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._paint(False)
-        lay = QHBoxLayout(self)
-        icon = QLabel(item["icon"])
-        icon.setFont(QFont("Arial", 14, QFont.Weight.Bold))
-        icon.setStyleSheet("color:#00ffff; background:transparent;")
-        icon.setFixedWidth(48)
-        name = QLabel(item["name"])
-        name.setFont(QFont("Arial", 18, QFont.Weight.Bold))
-        name.setStyleSheet("color:white; background:transparent;")
-        lay.addWidget(icon)
-        lay.addWidget(name)
+def _lerp(a, b, t):
+    return a + (b - a) * t
 
-    def _paint(self, focused):
-        border = "#00ffff" if focused else "#1d4e89"
-        bg = "#16324f" if focused else "#10182a"
-        self.setStyleSheet(
-            f"background:{bg}; border:3px solid {border}; border-radius:12px;"
-        )
 
-    def focusInEvent(self, event):
-        self._paint(True)
-        super().focusInEvent(event)
+class XMBView(QWidget):
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.shell = shell
+        self.hits = []
+        self.phase = 0.0
+        self.anim_cat = 0.0
+        self.anim_item = 0.0
 
-    def focusOutEvent(self, event):
-        self._paint(False)
-        super().focusOutEvent(event)
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self._background(painter)
+        self._status(painter)
+        self._categories(painter)
+        self._items(painter)
+        painter.end()
+
+    def _background(self, painter):
+        width, height = self.width(), self.height()
+        gradient = QLinearGradient(0, 0, width, height)
+        gradient.setColorAt(0, QColor("#05060f"))
+        gradient.setColorAt(0.45, QColor("#0c0820"))
+        gradient.setColorAt(1, QColor("#140821"))
+        painter.fillRect(self.rect(), gradient)
+        color = QColor(self.shell.color())
+        for band in range(3):
+            path = QPainterPath()
+            base = height * (0.62 + band * 0.1)
+            path.moveTo(0, base)
+            for x in range(0, width + 20, 20):
+                y = base + math.sin(x * 0.01 + self.phase + band * 0.7) * (16 + band * 8)
+                path.lineTo(x, y)
+            stroke = QColor(color)
+            stroke.setAlpha(50 - band * 12)
+            painter.setPen(QPen(stroke, 2))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPath(path)
+
+    def _status(self, painter):
+        painter.setPen(QColor("#8d93a8"))
+        painter.setFont(QFont("DejaVu Sans", 12))
+        painter.drawText(28, 36, self.shell.status_left)
+        painter.drawText(self.width() - 360, 36, self.shell.status_right)
+
+    def _orb(self, painter, x, y, radius, color, text, bright):
+        glow = QRadialGradient(x, y, radius * 1.8)
+        c = QColor(color)
+        c.setAlpha(90 if bright else 30)
+        glow.setColorAt(0, c)
+        glow.setColorAt(1, QColor(0, 0, 0, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(glow)
+        painter.drawEllipse(QPointF(x, y), radius * 1.7, radius * 1.7)
+        body = QRadialGradient(x - radius * 0.3, y - radius * 0.35, radius * 1.4)
+        body.setColorAt(0, QColor("#ffffff"))
+        body.setColorAt(0.25, QColor(color).lighter(130))
+        body.setColorAt(1, QColor(color).darker(160))
+        painter.setBrush(body)
+        painter.setPen(QPen(QColor("#ffffff") if bright else QColor(color), 2))
+        painter.drawEllipse(QPointF(x, y), radius, radius)
+        painter.setPen(QColor("#05060f") if bright else QColor("#ffffff"))
+        painter.setFont(QFont("DejaVu Sans", max(10, int(radius * 0.42)), QFont.Weight.Bold))
+        painter.drawText(QRectF(x - radius, y - radius, radius * 2, radius * 2), Qt.AlignmentFlag.AlignCenter, text)
+
+    def _categories(self, painter):
+        shell = self.shell
+        anchor_x = self.width() * 0.28
+        y = 128
+        spacing = 168
+        self.hits = []
+        for index, cat in enumerate(shell.categories):
+            x = anchor_x + (index - self.anim_cat) * spacing
+            if x < -80 or x > self.width() + 80:
+                continue
+            active = index == shell.cat_index
+            color = CAT_COLOR.get(cat["id"], "#00ffff")
+            self._orb(painter, x, y, 34 if active else 26, color, cat["title"][:1], active)
+            painter.setPen(QColor("#ffffff") if active else QColor("#8d93a8"))
+            painter.setFont(QFont("DejaVu Sans", 16 if active else 13, QFont.Weight.Bold))
+            painter.drawText(QRectF(x - 80, y + 42, 160, 28), Qt.AlignmentFlag.AlignCenter, cat["title"])
+            self.hits.append((QRectF(x - 40, y - 40, 80, 110), "cat", index))
+
+    def _items(self, painter):
+        shell = self.shell
+        items = shell.categories[shell.cat_index]["items"]
+        if not items:
+            painter.setPen(QColor("#8d93a8"))
+            painter.setFont(QFont("DejaVu Sans", 16))
+            painter.drawText(int(self.width() * 0.28) - 40, 280, "Пусто")
+            return
+        x = self.width() * 0.28
+        anchor_y = 250
+        color = shell.color()
+        for index, item in enumerate(items):
+            y = anchor_y + (index - self.anim_item) * 86
+            if y < 160 or y > self.height() + 40:
+                continue
+            active = index == shell.item_index
+            radius = 30 if active else 20
+            self._orb(painter, x, y, radius, color, item.get("icon", "•")[:1], active)
+            painter.setPen(QColor("#ffffff") if active else QColor("#c5c8d4"))
+            painter.setFont(QFont("DejaVu Sans", 22 if active else 16, QFont.Weight.Bold))
+            painter.drawText(QRectF(x + 48, y - 18, 520, 36), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, item["name"])
+            self.hits.append((QRectF(x - 36, y - 36, 560, 72), "item", index))
 
     def mousePressEvent(self, event):
-        self._launch(self.item)
-
-    def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self._launch(self.item)
-            return
-        win = self.window()
-        if event.key() in NAV_KEYS and hasattr(win, "handle_nav"):
-            win.handle_nav(event)
-            return
-        super().keyPressEvent(event)
+        point = event.position()
+        for rect, kind, index in self.hits:
+            if rect.contains(point):
+                if kind == "cat":
+                    self.shell.show_category(index)
+                else:
+                    self.shell.item_index = index
+                    self.shell.activate()
+                return
 
 
 class DebTvXMB(QMainWindow):
@@ -135,52 +217,29 @@ class DebTvXMB(QMainWindow):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
         self.cat_index = 0
-        self.buttons = []
+        self.item_index = 0
         self.pad = PadReader()
         self._pad_until = 0.0
         self.categories = build_categories()
-
-        central = QWidget()
-        self.setCentralWidget(central)
-        self.root = QVBoxLayout(central)
-        self.root.setContentsMargins(36, 16, 36, 16)
-
-        who = os.environ.get("DEBTV_PROFILE_NAME", "Гость")
-        self.top = QLabel(who)
-        self.top.setFont(QFont("Arial", 16, QFont.Weight.Bold))
-        self.top.setStyleSheet("color:#00ffff; background:transparent;")
-        self.root.addWidget(self.top)
-
-        self.cat_row = QHBoxLayout()
-        self.cat_row.setSpacing(18)
-        self.cat_labels = []
-        for cat in self.categories:
-            lbl = QLabel(cat["title"])
-            lbl.setFont(QFont("Arial", 20, QFont.Weight.Bold))
-            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.cat_row.addWidget(lbl)
-            self.cat_labels.append(lbl)
-        self.root.addLayout(self.cat_row)
-
-        self.items_host = QWidget()
-        self.items_host.setStyleSheet("background: transparent;")
-        self.items_col = QVBoxLayout(self.items_host)
-        self.items_col.setSpacing(8)
-        self.items_col.setAlignment(Qt.AlignmentFlag.AlignTop)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidget(self.items_host)
-        self.root.addWidget(scroll, 1)
-
-        self.show_category(0)
-        timer = QTimer(self)
-        timer.timeout.connect(self.tick)
-        timer.start(1500)
+        self.status_left = ""
+        self.status_right = ""
+        self.view = XMBView(self)
+        self.setCentralWidget(self.view)
+        clock = QTimer(self)
+        clock.timeout.connect(self.tick)
+        clock.start(1000)
         self.tick()
+        anim = QTimer(self)
+        anim.timeout.connect(self.animate)
+        anim.start(16)
         pad_timer = QTimer(self)
         pad_timer.timeout.connect(self.poll_pad)
         pad_timer.start(40)
+        self.setFocus()
+
+    def color(self):
+        cat = self.categories[self.cat_index]
+        return CAT_COLOR.get(cat["id"], "#00ffff")
 
     def tick(self):
         who = os.environ.get("DEBTV_PROFILE_NAME", "Гость")
@@ -188,54 +247,42 @@ class DebTvXMB(QMainWindow):
             bat = psutil.sensors_battery()
             power = f"{int(bat.percent)}%" if bat else "сеть"
         except Exception:
-            power = "--"
-        line = f"{who}    {time.strftime('%H:%M')}    батарея {power}    F12 питание"
+            power = "сеть"
         job = status_text()
+        self.status_left = who
+        self.status_right = time.strftime("%H:%M") + "   " + power
         if job.startswith("идёт"):
-            line += "    " + job
-        self.top.setText(line)
+            self.status_right += "   " + job
+        self.view.update()
+
+    def animate(self):
+        view = self.view
+        view.phase += 0.035
+        view.anim_cat = _lerp(view.anim_cat, self.cat_index, 0.18)
+        view.anim_item = _lerp(view.anim_item, self.item_index, 0.22)
+        view.update()
 
     def show_category(self, index):
         self.cat_index = index % len(self.categories)
-        for i, lbl in enumerate(self.cat_labels):
-            if i == self.cat_index:
-                lbl.setStyleSheet("color:#00ffff; border-bottom:4px solid #00ffff; padding:6px;")
-            else:
-                lbl.setStyleSheet("color:#8d93a8; padding:6px;")
-        while self.items_col.count():
-            item = self.items_col.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        self.buttons = []
-        for entry in self.categories[self.cat_index]["items"]:
-            btn = ItemButton(entry, self.launch)
-            self.items_col.addWidget(btn)
-            self.buttons.append(btn)
-        self.items_col.addStretch()
-        if self.buttons:
-            self.buttons[0].setFocus()
+        self.item_index = 0
+        self.view.update()
 
     def _move(self, delta):
-        if not self.buttons:
+        items = self.categories[self.cat_index]["items"]
+        if not items:
             return
-        focused = self.focusWidget()
-        try:
-            idx = self.buttons.index(focused)
-        except ValueError:
-            idx = 0
-        nxt = max(0, min(len(self.buttons) - 1, idx + delta))
-        self.buttons[nxt].setFocus()
+        self.item_index = max(0, min(len(items) - 1, self.item_index + delta))
 
-    def _activate(self):
-        focused = self.focusWidget()
-        if isinstance(focused, ItemButton):
-            self.launch(focused.item)
+    def activate(self):
+        items = self.categories[self.cat_index]["items"]
+        if 0 <= self.item_index < len(items):
+            self.launch(items[self.item_index])
 
     def poll_pad(self):
         now = time.monotonic()
         for etype, number, value in self.pad.poll():
             if etype == 1 and value == 1 and number == 0:
-                self._activate()
+                self.activate()
                 continue
             if etype == 1 and value == 1 and number == 7:
                 PowerMenu(self).exec()
@@ -314,15 +361,15 @@ class DebTvXMB(QMainWindow):
         self.show_category(self.cat_index)
 
     def delete_focused_shortcut(self):
-        focused = self.focusWidget()
-        if not isinstance(focused, ItemButton):
+        items = self.categories[self.cat_index]["items"]
+        if not (0 <= self.item_index < len(items)):
             return
-        sid = focused.item.get("shortcut_id")
+        sid = items[self.item_index].get("shortcut_id")
         if not sid:
             return
         delete_shortcut(sid)
         self.categories = build_categories()
-        self.show_category(self.cat_index)
+        self._move(0)
 
     def handle_nav(self, event):
         key = event.key()
@@ -348,6 +395,9 @@ class DebTvXMB(QMainWindow):
             self.delete_focused_shortcut()
 
     def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.activate()
+            return
         if event.key() in NAV_KEYS or event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Delete):
             self.handle_nav(event)
             return

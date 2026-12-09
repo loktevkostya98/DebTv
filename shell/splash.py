@@ -21,7 +21,7 @@ class SplashScreen(QWidget):
         logo.setObjectName("logo")
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        sub = QLabel("Делаем из старых ноутов пиздатую телеку")
+        sub = QLabel("")
         sub.setObjectName("hint")
         sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
