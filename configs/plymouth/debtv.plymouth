@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=DebTv
+Description=Экран загрузки DebTv
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/debtv
+ScriptFile=/usr/share/plymouth/themes/debtv/debtv.script

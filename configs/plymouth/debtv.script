@@ -1,0 +1,53 @@
+Window.SetBackgroundTopColor(0.008, 0.012, 0.04);
+Window.SetBackgroundBottomColor(0.07, 0.02, 0.09);
+
+logo.image = Image.Text("DebTv", 0.0, 1.0, 1.0, 1);
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetX(Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
+logo.sprite.SetY(Window.GetHeight() * 0.38);
+
+status.image = Image.Text("загрузка", 0.55, 0.62, 0.72, 1);
+status.sprite = Sprite(status.image);
+status.sprite.SetX(Window.GetWidth() / 2 - status.image.GetWidth() / 2);
+status.sprite.SetY(Window.GetHeight() * 0.38 + logo.image.GetHeight() + 18);
+
+box.image = Image("box.png");
+box.sprite = Sprite(box.image);
+box.x = Window.GetWidth() / 2 - box.image.GetWidth() / 2;
+box.y = Window.GetHeight() * 0.62;
+box.sprite.SetX(box.x);
+box.sprite.SetY(box.y);
+
+bar.original = Image("bar.png");
+bar.sprite = Sprite();
+bar.sprite.SetX(box.x + 10);
+bar.sprite.SetY(box.y + 4);
+bar.sprite.SetZ(1);
+
+progress = 0.02;
+
+fun draw_bar() {
+    width = Math.Int(bar.original.GetWidth() * progress);
+    if (width < 8) width = 8;
+    bar.sprite.SetImage(bar.original.Scale(width, bar.original.GetHeight()));
+}
+
+draw_bar();
+
+fun progress_cb(duration, prog) {
+    progress = prog;
+    draw_bar();
+}
+Plymouth.SetBootProgressFunction(progress_cb);
+
+fun message_cb(text) {
+    status.image = Image.Text(text, 0.55, 0.62, 0.72, 1);
+    status.sprite.SetImage(status.image);
+    status.sprite.SetX(Window.GetWidth() / 2 - status.image.GetWidth() / 2);
+}
+Plymouth.SetMessageFunction(message_cb);
+
+fun refresh_cb() {
+    logo.sprite.SetOpacity(0.78 + 0.22 * Math.Sin(Plymouth.GetTime() * 2.4));
+}
+Plymouth.SetRefreshFunction(refresh_cb);

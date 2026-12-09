@@ -514,7 +514,7 @@ def main():
         app.shell.show()
         QTimer.singleShot(8000, lambda: start_job("upgrade"))
 
-    QTimer.singleShot(1600, start)
+    QTimer.singleShot(2400, start)
     sys.exit(app.exec())
 
 

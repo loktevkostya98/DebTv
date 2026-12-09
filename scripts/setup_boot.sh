@@ -1,22 +1,50 @@
 #!/bin/bash
-# Экран загрузки DebTv через Plymouth
+# Свой экран загрузки DebTv. Не спиннер Debian.
+set -u
 
-set -e
+echo "DebTv: экран загрузки"
 
-echo "📺 Настраиваем экран загрузки..."
+apt-get install -y plymouth plymouth-themes || true
 
-apt install -y plymouth plymouth-themes || true
+theme_src=/opt/DebTv/configs/plymouth
+theme_dst=/usr/share/plymouth/themes/debtv
+mkdir -p "$theme_dst"
+cp -f "$theme_src/debtv.plymouth" "$theme_src/debtv.script" "$theme_src/bar.png" "$theme_src/box.png" "$theme_dst/"
 
-# GRUB quiet splash
-sed -i 's/GRUB_CMDLINE_LINUX_DEFAULT=".*"/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"/' /etc/default/grub || \
-  echo 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"' >> /etc/default/grub
+if [[ -f /etc/default/grub ]]; then
+  if grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' /etc/default/grub; then
+    sed -i 's|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 vt.global_cursor_default=0"|' /etc/default/grub
+  else
+    echo 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 vt.global_cursor_default=0"' >> /etc/default/grub
+  fi
+  if grep -q '^GRUB_GFXMODE=' /etc/default/grub; then
+    sed -i 's|^GRUB_GFXMODE=.*|GRUB_GFXMODE=1366x768|' /etc/default/grub
+  elif grep -q '^#GRUB_GFXMODE=' /etc/default/grub; then
+    sed -i 's|^#GRUB_GFXMODE=.*|GRUB_GFXMODE=1366x768|' /etc/default/grub
+  else
+    echo 'GRUB_GFXMODE=1366x768' >> /etc/default/grub
+  fi
+  if grep -q '^GRUB_GFXPAYLOAD_LINUX=' /etc/default/grub; then
+    sed -i 's|^GRUB_GFXPAYLOAD_LINUX=.*|GRUB_GFXPAYLOAD_LINUX=keep|' /etc/default/grub
+  else
+    echo 'GRUB_GFXPAYLOAD_LINUX=keep' >> /etc/default/grub
+  fi
+fi
 
-# Разрешение под экран 1366x768
-sed -i 's/#GRUB_GFXMODE=.*/GRUB_GFXMODE=1366x768/' /etc/default/grub || true
+cat > /etc/plymouth/plymouthd.conf << 'EOF'
+[Daemon]
+Theme=debtv
+ShowDelay=0
+DeviceTimeout=8
+EOF
 
+if plymouth-set-default-theme debtv; then
+  echo "Тема debtv выбрана"
+else
+  echo "Тема не встала, смотри /usr/share/plymouth/themes/debtv"
+fi
+
+update-initramfs -u || true
 update-grub || true
 
-# Тема Plymouth (простая)
-plymouth-set-default-theme spinner -R || plymouth-set-default-theme text -R || true
-
-echo "✅ Экран загрузки настроен. Перезагрузи для проверки."
+echo "Экран загрузки DebTv записан в initramfs"
