@@ -76,7 +76,7 @@ chown debtv:debtv /home/debtv/ROMs
 echo "Коммерческие образы не скачиваются. Свои файлы клади в /home/debtv/ROMs/<система>."
 
 cat > /etc/sudoers.d/debtv << 'EOF'
-debtv ALL=(ALL) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt, /usr/bin/systemctl, /usr/bin/poweroff, /usr/bin/reboot, /usr/bin/flatpak
+debtv ALL=(ALL) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt, /usr/bin/systemctl, /usr/bin/poweroff, /usr/bin/reboot, /usr/bin/flatpak, /usr/bin/nmcli
 EOF
 chmod 440 /etc/sudoers.d/debtv
 
