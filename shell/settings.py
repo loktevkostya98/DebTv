@@ -87,13 +87,17 @@ class SettingsDialog(QDialog):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.addWidget(QLabel("Автообновление системы и приложений"))
-        btn_check = QPushButton("Проверить обновления")
-        btn_check.clicked.connect(lambda: os.system("apt update && apt list --upgradable"))
+        btn_check = QPushButton("Проверить и обновить в фоне")
+        btn_check.clicked.connect(self.background_update)
         lay.addWidget(btn_check)
         auto = QCheckBox("Автообновление в фоне (не трогаем используемые приложения)")
         auto.setChecked(True)
         lay.addWidget(auto)
         return w
+
+    def background_update(self):
+        from jobs import start_job
+        start_job("upgrade")
 
     def flash_page(self):
         widget = QWidget()

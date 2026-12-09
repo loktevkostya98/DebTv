@@ -87,6 +87,24 @@ QPlainTextEdit, QTextEdit {
     padding: 8px;
 }
 QScrollArea { background: transparent; border: none; }
+QTabWidget::pane {
+    border: 2px solid #1d4e89;
+    border-radius: 12px;
+    background: transparent;
+}
+QTabBar::tab {
+    background: #10182a;
+    color: #ffffff;
+    padding: 8px 14px;
+    margin: 3px;
+    border: 2px solid #1d4e89;
+    border-radius: 10px;
+}
+QTabBar::tab:selected {
+    background: #00ffff;
+    color: #05060f;
+    border: 2px solid #00ffff;
+}
 """
 
 

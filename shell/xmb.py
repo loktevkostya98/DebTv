@@ -21,6 +21,7 @@ sys.path.insert(0, "/opt/DebTv/clients")
 sys.path.insert(0, "/opt/DebTv/shell")
 
 from accounts import pick_profile  # noqa: E402
+from jobs import start_job, status_text  # noqa: E402
 from power import PowerMenu  # noqa: E402
 from settings import SettingsDialog  # noqa: E402
 from shortcut_dialog import ShortcutDialog  # noqa: E402
@@ -188,9 +189,11 @@ class DebTvXMB(QMainWindow):
             power = f"{int(bat.percent)}%" if bat else "сеть"
         except Exception:
             power = "--"
-        self.top.setText(
-            f"{who}    {time.strftime('%H:%M')}    батарея {power}    F12 питание"
-        )
+        line = f"{who}    {time.strftime('%H:%M')}    батарея {power}    F12 питание"
+        job = status_text()
+        if job.startswith("идёт"):
+            line += "    " + job
+        self.top.setText(line)
 
     def show_category(self, index):
         self.cat_index = index % len(self.categories)
@@ -274,11 +277,7 @@ class DebTvXMB(QMainWindow):
                 return
             apt = item.get("apt")
             if apt:
-                subprocess.Popen([
-                    "bash", "/opt/DebTv/scripts/terminal.sh",
-                    "-e", "bash", "-lc",
-                    f"sudo -n apt-get install -y {apt}; echo; read -p 'Enter' x",
-                ])
+                start_job("apt", apt)
             return
         if kind == "flatpak":
             if shutil.which("flatpak") and _flatpak_installed(item["app"]):
@@ -377,6 +376,7 @@ def main():
         pick_profile()
         app.shell = DebTvXMB()
         app.shell.show()
+        QTimer.singleShot(8000, lambda: start_job("upgrade"))
 
     QTimer.singleShot(1600, start)
     sys.exit(app.exec())

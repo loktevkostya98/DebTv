@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Магазин DebTv: Debian, Spotify, Chrome, Flathub. По категориям."""
+"""Магазин DebTv. Вкладки по категориям, установка и обновление в фоне."""
 
-import shlex
 import subprocess
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QProcess, QTimer
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout,
+    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton,
+    QTabWidget, QVBoxLayout, QWidget,
 )
+
+from jobs import log_tail, start_job, status_text
 
 CATS = ["Фильмы", "Музыка", "ТВ", "Игры", "Система"]
 
@@ -51,90 +53,186 @@ class StoreDialog(QDialog):
         self.setWindowTitle("Магазин DebTv")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
-        self.cat = CATS[0]
         self.visible = []
+        self.updates = []
+        self.installed = _installed_packages()
+        self._proc = None
 
         root = QVBoxLayout(self)
-        title = QLabel("Магазин  ·  Debian, Spotify, Chrome, Flathub")
+        title = QLabel("Магазин")
         title.setObjectName("accent")
         root.addWidget(title)
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Поиск игр в Debian и Flathub")
+        self.search.setPlaceholderText("Поиск по вкладке и репозиториям")
         self.search.returnPressed.connect(self.run_search)
         root.addWidget(self.search)
 
-        switch = QHBoxLayout()
-        self.cat_buttons = []
+        self.tabs = QTabWidget()
+        self.lists = {}
         for cat in CATS:
-            btn = QPushButton(cat)
-            btn.setFont(QFont("Arial", 16, QFont.Weight.Bold))
-            btn.clicked.connect(lambda _=False, c=cat: self.set_cat(c))
-            switch.addWidget(btn)
-            self.cat_buttons.append(btn)
-        root.addLayout(switch)
+            page, listing = self._page()
+            self.lists[cat] = listing
+            self.tabs.addTab(page, cat)
+        updates_page, self.update_list = self._page()
+        self.tabs.addTab(updates_page, "Обновления")
+        jobs_page = QWidget()
+        jobs_lay = QVBoxLayout(jobs_page)
+        self.jobs = QLabel("Фон ещё ничего не делал")
+        self.jobs.setWordWrap(True)
+        self.jobs.setAlignment(Qt.AlignmentFlag.AlignTop)
+        jobs_lay.addWidget(self.jobs)
+        self.tabs.addTab(jobs_page, "Загрузки")
+        self.tabs.currentChanged.connect(self._tab_changed)
+        root.addWidget(self.tabs, 1)
 
-        self.list = QListWidget()
-        self.list.setFont(QFont("Arial", 18))
-        root.addWidget(self.list)
+        row = QHBoxLayout()
+        self.action = QPushButton("Установить в фоне")
+        self.action.setFixedHeight(64)
+        self.action.clicked.connect(self.install_selected)
+        refresh = QPushButton("Проверить обновления")
+        refresh.setFixedHeight(64)
+        refresh.clicked.connect(self.refresh_updates)
+        row.addWidget(self.action)
+        row.addWidget(refresh)
+        root.addLayout(row)
 
-        install = QPushButton("Установить выбранное")
-        install.setFixedHeight(64)
-        install.setFont(QFont("Arial", 18, QFont.Weight.Bold))
-        install.clicked.connect(self.install_selected)
-        root.addWidget(install)
-        self.search_hits = []
-        self.set_cat(self.cat)
+        self.status = QLabel("")
+        self.status.setObjectName("hint")
+        root.addWidget(self.status)
+
+        self._fill_categories()
+        self._tab_changed(0)
+        timer = QTimer(self)
+        timer.timeout.connect(self._poll)
+        timer.start(1500)
+        self._poll()
+
+    def _page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        listing = QListWidget()
+        listing.setFont(QFont("Arial", 18))
+        lay.addWidget(listing)
+        return page, listing
+
+    def _fill_categories(self):
+        for cat in CATS:
+            listing = self.lists[cat]
+            listing.clear()
+            for app in APPS:
+                if app["cat"] != cat:
+                    continue
+                mark = "установлено" if app["kind"] == "apt" and app["pkg"] in self.installed else app["source"]
+                listing.addItem(f"{app['name']}   —   {mark}")
+
+    def current_cat(self):
+        index = self.tabs.currentIndex()
+        if 0 <= index < len(CATS):
+            return CATS[index]
+        return None
 
     def run_search(self):
+        cat = self.current_cat()
+        listing = self.lists.get(cat)
+        if listing is None:
+            return
         query = self.search.text().strip()
         if len(query) < 2:
-            self.set_cat(self.cat)
+            self._fill_categories()
+            self.visible = [app for app in APPS if app["cat"] == cat]
             return
-        self.search_hits = repo_search(query)
-        self.list.clear()
-        self.visible = self.search_hits
+        folded = query.lower()
+        own = [app for app in APPS if app["cat"] == cat and folded in (app["name"] + app["pkg"]).lower()]
+        seen = {(app["kind"], app["pkg"]) for app in own}
+        extra = []
+        for app in repo_search(query):
+            if app.get("cat") not in (None, cat):
+                continue
+            key = (app["kind"], app["pkg"])
+            if key in seen:
+                continue
+            seen.add(key)
+            extra.append(app)
+        self.visible = own + extra
+        listing.clear()
         if not self.visible:
-            self.list.addItem("В репозиториях ничего не нашлось")
+            listing.addItem("Ничего не нашлось")
             return
         for app in self.visible:
-            self.list.addItem(f"{app['name']}   —   {app['source']}")
-        self.list.setCurrentRow(0)
+            listing.addItem(f"{app['name']}   —   {app['source']}")
+        listing.setCurrentRow(0)
 
-    def set_cat(self, cat):
-        self.cat = cat
-        self.list.clear()
-        self.visible = [app for app in APPS if app["cat"] == cat]
-        for app in self.visible:
-            self.list.addItem(f"{app['name']}   —   {app['source']}")
-        for btn in self.cat_buttons:
-            active = btn.text() == cat
-            btn.setStyleSheet(
-                "background:#00ffff; color:#05060f; border:none; border-radius:12px; font-weight:700;"
-                if active else
-                "background:#10182a; color:#ffffff; border:2px solid #1d4e89; border-radius:12px;"
-            )
+    def _tab_changed(self, index):
+        self.search.clear()
+        if index < len(CATS):
+            self.visible = [app for app in APPS if app["cat"] == CATS[index]]
+            self.action.setText("Установить в фоне")
+            self._fill_categories()
+        elif self.tabs.tabText(index) == "Обновления":
+            self.visible = self.updates
+            self.action.setText("Обновить в фоне")
+            if not self.updates:
+                self.refresh_updates()
+        else:
+            self.action.setText("Обновить всё в фоне")
+
+    def refresh_updates(self):
+        if self._proc is not None and self._proc.state() != QProcess.ProcessState.NotRunning:
+            return
+        self.status.setText("Смотрю, есть ли обновления…")
+        self._proc = QProcess(self)
+        self._proc.finished.connect(self._updates_ready)
+        self._proc.start("bash", ["-lc", "apt list --upgradable 2>/dev/null | awk 'NR>1 && NF{print}'"])
+
+    def _updates_ready(self):
+        text = bytes(self._proc.readAllStandardOutput()).decode("utf-8", "replace")
+        self.updates = []
+        self.update_list.clear()
+        for line in text.splitlines():
+            pkg = line.split("/", 1)[0].strip()
+            if not pkg:
+                continue
+            self.updates.append({"name": line.strip(), "source": "Debian", "kind": "upgrade-one", "pkg": pkg})
+            self.update_list.addItem(line.strip())
+        if not self.updates:
+            self.update_list.addItem("Обновлений пакетов нет")
+        else:
+            self.status.setText(f"Есть обновления: {len(self.updates)}. Их можно поставить в фоне.")
+        if self.tabs.tabText(self.tabs.currentIndex()) == "Обновления":
+            self.visible = self.updates
 
     def install_selected(self):
-        idx = self.list.currentRow()
-        if not (0 <= idx < len(self.visible)):
+        name = self.tabs.tabText(self.tabs.currentIndex())
+        if name == "Загрузки":
+            start_job("upgrade")
+            self.status.setText("Обновление всего запущено в фоне")
             return
-        app = self.visible[idx]
-        if app["kind"] == "apt":
-            cmd = f"sudo -n apt-get install -y {shlex.quote(app['pkg'])}"
-        elif app["kind"] == "flatpak":
-            cmd = "sudo -n flatpak install -y --noninteractive flathub " + shlex.quote(app["pkg"])
-        elif app["kind"] == "flathub":
-            cmd = (
-                "sudo -n flatpak remote-add --if-not-exists flathub "
-                "https://dl.flathub.org/repo/flathub.flatpakrepo"
-            )
-        else:
-            cmd = "bash " + shlex.quote(app["pkg"])
-        subprocess.Popen([
-            "bash", "/opt/DebTv/scripts/terminal.sh",
-            "-e", "bash", "-lc", cmd + "; echo; read -p 'Enter — закрыть' x",
-        ])
+        if name == "Обновления":
+            row = self.update_list.currentRow()
+            if self.updates and 0 <= row < len(self.updates):
+                app = self.updates[row]
+                start_job(app["kind"], app["pkg"])
+                self.status.setText(f"В фоне: {app['pkg']}")
+            else:
+                start_job("upgrade")
+                self.status.setText("Обновление всего запущено в фоне")
+            return
+        listing = self.lists.get(name)
+        if listing is None:
+            return
+        row = listing.currentRow()
+        if not (0 <= row < len(self.visible)):
+            return
+        app = self.visible[row]
+        start_job(app["kind"], app["pkg"])
+        self.status.setText(f"В фоне: {app['name']}")
+
+    def _poll(self):
+        text = status_text() or "фон свободен"
+        self.status.setText(text)
+        if self.tabs.tabText(self.tabs.currentIndex()) == "Загрузки":
+            self.jobs.setText(log_tail() or "Журнал пуст")
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
@@ -144,14 +242,23 @@ class StoreDialog(QDialog):
             super().keyPressEvent(event)
             return
         if event.key() == Qt.Key.Key_Left:
-            i = CATS.index(self.cat)
-            self.set_cat(CATS[(i - 1) % len(CATS)])
+            self.tabs.setCurrentIndex((self.tabs.currentIndex() - 1) % self.tabs.count())
             return
         if event.key() == Qt.Key.Key_Right:
-            i = CATS.index(self.cat)
-            self.set_cat(CATS[(i + 1) % len(CATS)])
+            self.tabs.setCurrentIndex((self.tabs.currentIndex() + 1) % self.tabs.count())
+            return
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.install_selected()
             return
         super().keyPressEvent(event)
+
+
+def _installed_packages():
+    try:
+        out = subprocess.check_output(["dpkg-query", "-W", "-f", "${Package}\\n"], text=True, timeout=8)
+    except Exception:
+        return set()
+    return set(out.splitlines())
 
 
 def repo_search(query):
@@ -205,4 +312,3 @@ def repo_search(query):
         if len(found) >= 40:
             break
     return found
-
