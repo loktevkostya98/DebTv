@@ -1,27 +1,30 @@
 #!/usr/bin/env python3
 """
-DebTv Shell v0.3
-Кастомная оболочка для ТВ-приставки. Делаем из старых ноутов пиздатую телеку!
-Навигация: стрелки / WASD / геймпад D-pad, Enter/А, Esc/Назад (не закрывает оболочку).
+DebTv Shell v0.4
+Кастомная оболочка. Делаем из старых ноутов пиздатую телеку!
+Реальный бар, свои клиенты, системный запуск.
 """
 
 import sys
 import os
 import subprocess
+import psutil
+from datetime import datetime
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QGridLayout, QPushButton, QFrame
 )
-from PyQt6.QtCore import Qt, QTimer, QSize
-from PyQt6.QtGui import QFont, QPixmap, QColor, QPalette, QIcon
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QFont
 
 from settings import SettingsDialog
+from store import StoreDialog
 
 class TopBar(QFrame):
     def __init__(self):
         super().__init__()
         self.setFixedHeight(60)
-        self.setStyleSheet("background: rgba(10, 10, 26, 200); border-bottom: 2px solid #00ffff;")
+        self.setStyleSheet("background: rgba(10, 10, 26, 220); border-bottom: 2px solid #00ffff;")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(20, 0, 20, 0)
 
@@ -29,11 +32,11 @@ class TopBar(QFrame):
         self.clock.setFont(QFont("Arial", 18, QFont.Weight.Bold))
         self.clock.setStyleSheet("color: #00ffff;")
 
-        self.battery = QLabel("🔋 100%")
+        self.battery = QLabel("🔋 --%")
         self.battery.setFont(QFont("Arial", 16))
         self.battery.setStyleSheet("color: #00ff88;")
 
-        self.net = QLabel("🌐 0 Мбит/с")
+        self.net = QLabel("🌐 -- Мбит/с")
         self.net.setFont(QFont("Arial", 16))
         self.net.setStyleSheet("color: #ffff00;")
 
@@ -42,16 +45,36 @@ class TopBar(QFrame):
         layout.addWidget(self.net)
         layout.addWidget(self.battery)
 
+        self.prev_net = psutil.net_io_counters()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_info)
-        self.timer.start(1000)
+        self.timer.start(2000)
         self.update_info()
 
     def update_info(self):
-        from datetime import datetime
         self.clock.setText(datetime.now().strftime("%H:%M"))
-        # TODO: реальная батарея через psutil / upower
-        # TODO: скорость сети через psutil.net_io_counters
+
+        # Батарея
+        try:
+            bat = psutil.sensors_battery()
+            if bat:
+                percent = int(bat.percent)
+                charging = "⚡" if bat.power_plugged else ""
+                self.battery.setText(f"🔋 {percent}% {charging}")
+            else:
+                self.battery.setText("🔋 AC")
+        except:
+            self.battery.setText("🔋 --%")
+
+        # Скорость сети
+        try:
+            curr = psutil.net_io_counters()
+            delta = (curr.bytes_recv + curr.bytes_sent) - (self.prev_net.bytes_recv + self.prev_net.bytes_sent)
+            mbps = (delta * 8) / (2 * 1_000_000)  # за 2 сек
+            self.net.setText(f"🌐 {mbps:.1f} Мбит/с")
+            self.prev_net = curr
+        except:
+            pass
 
 class AppIcon(QPushButton):
     def __init__(self, name, icon_text="🎮", color="#1a1a2e"):
@@ -88,13 +111,11 @@ class DebTvShell(QMainWindow):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # Фон
         central.setStyleSheet("background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0a0a1a, stop:1 #1a0a2e);")
 
         self.topbar = TopBar()
         main_layout.addWidget(self.topbar)
 
-        # Сетка приложений
         grid_widget = QWidget()
         self.grid = QGridLayout(grid_widget)
         self.grid.setSpacing(30)
@@ -117,8 +138,7 @@ class DebTvShell(QMainWindow):
         for i, (name, icon, color) in enumerate(apps):
             btn = AppIcon(name, icon, color)
             btn.clicked.connect(lambda checked, n=name: self.launch_app(n))
-            row = i // 5
-            col = i % 5
+            row, col = divmod(i, 5)
             self.grid.addWidget(btn, row, col)
             self.icons.append(btn)
 
@@ -129,11 +149,10 @@ class DebTvShell(QMainWindow):
             self.icons[0].setFocus()
 
     def launch_app(self, name):
-        print(f"Запуск: {name}")
         if name == "Терминал":
             subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "#00ff00"])
         elif name == "YouTube":
-            subprocess.Popen(["chromium", "--kiosk", "--app=https://www.youtube.com"])
+            subprocess.Popen([sys.executable, "/opt/DebTv/clients/youtube.py"])
         elif name == "Яндекс Музыка":
             subprocess.Popen(["chromium", "--kiosk", "--app=https://music.yandex.ru"])
         elif name == "Spotify":
@@ -141,21 +160,21 @@ class DebTvShell(QMainWindow):
         elif name == "Кинопоиск":
             subprocess.Popen(["chromium", "--kiosk", "--app=https://www.kinopoisk.ru"])
         elif name == "IPTV":
-            subprocess.Popen(["mpv", "--fullscreen"])  # заглушка, потом playlist
+            # Простой плеер плейлистов или URL
+            subprocess.Popen(["mpv", "--fullscreen", "--playlist=/opt/DebTv/configs/iptv.m3u"])
         elif name == "Файлы":
-            subprocess.Popen(["pcmanfm"])  # или thunar
+            subprocess.Popen(["pcmanfm", "--desktop-off"])
         elif name == "Эмуляторы":
             subprocess.Popen(["retroarch"])
         elif name == "Магазин":
-            print("Магазин приложений — в разработке")
+            dlg = StoreDialog(self)
+            dlg.exec()
         elif name == "Настройки":
             dlg = SettingsDialog(self)
             dlg.exec()
 
     def keyPressEvent(self, event):
-        key = event.key()
-        # Не закрываем оболочку на Esc / Alt+F4
-        if key in (Qt.Key.Key_Escape, Qt.Key.Key_Alt, Qt.Key.Key_F4):
+        if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
             event.accept()
             return
         super().keyPressEvent(event)
