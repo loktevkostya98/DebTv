@@ -2,7 +2,6 @@
 """XMB игр. Системы по вкладкам, справа обложка и описание. Свои образы в ~/ROMs."""
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -16,23 +15,9 @@ from PyQt6.QtWidgets import (
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "clients"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from roms import SYSTEMS, roms_root  # noqa: E402
 from theme import boot  # noqa: E402
 from xmb import PadReader  # noqa: E402
-
-SYSTEMS = [
-    {"id": "nes", "title": "Dendy / NES", "folder": "nes",
-     "ext": {".nes", ".unf", ".unif"}, "cores": ["nestopia_libretro.so"]},
-    {"id": "snes", "title": "Super Nintendo", "folder": "snes",
-     "ext": {".sfc", ".smc"}, "cores": ["snes9x_libretro.so"]},
-    {"id": "md", "title": "Sega Mega Drive", "folder": "megadrive",
-     "ext": {".md", ".gen", ".smd"}, "cores": ["genesis_plus_gx_libretro.so"]},
-    {"id": "gb", "title": "Game Boy", "folder": "gb",
-     "ext": {".gb", ".gbc"}, "cores": ["gambatte_libretro.so"]},
-    {"id": "gba", "title": "Game Boy Advance", "folder": "gba",
-     "ext": {".gba"}, "cores": ["mgba_libretro.so"]},
-    {"id": "psx", "title": "PlayStation", "folder": "psx",
-     "ext": {".cue", ".chd", ".pbp", ".iso"}, "cores": ["pcsx_rearmed_libretro.so", "mednafen_psx_libretro.so"]},
-]
 
 CORE_DIRS = [
     "/usr/lib/x86_64-linux-gnu/libretro",
@@ -40,16 +25,6 @@ CORE_DIRS = [
     "/usr/lib/libretro",
     "/usr/lib/aarch64-linux-gnu/libretro",
 ]
-
-
-def roms_root():
-    env = os.environ.get("DEBTV_ROMS")
-    if env:
-        return Path(env)
-    home = Path.home() / "ROMs"
-    if home.exists() or not Path("/home/debtv/ROMs").exists():
-        return home
-    return Path("/home/debtv/ROMs")
 
 
 def find_core(names):

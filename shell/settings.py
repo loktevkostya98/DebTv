@@ -4,12 +4,13 @@ DebTv Settings - меню настроек как в линуксах / macOS, �
 Упор: сеть, изображение/границы, звук, геймпады, обновления.
 """
 
-from PyQt6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QListWidget, QStackedWidget,
-    QLabel, QPushButton, QSlider, QComboBox, QCheckBox, QGroupBox, QFormLayout
-)
+import os
+
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QCheckBox, QComboBox, QDialog, QFormLayout, QGroupBox, QHBoxLayout,
+    QLabel, QListWidget, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget,
+)
 
 class SettingsDialog(QDialog):
     def __init__(self, parent=None):
@@ -23,7 +24,7 @@ class SettingsDialog(QDialog):
         # Левое меню
         self.menu = QListWidget()
         self.menu.setFixedWidth(280)
-        items = ["Сеть", "Изображение", "Звук", "Геймпады", "Обновления", "Система"]
+        items = ["Сеть", "Изображение", "Звук", "Геймпады", "Обновления", "Флешка", "Система"]
         self.menu.addItems(items)
         self.menu.currentRowChanged.connect(self.change_page)
 
@@ -34,6 +35,7 @@ class SettingsDialog(QDialog):
         self.stack.addWidget(self.sound_page())
         self.stack.addWidget(self.gamepad_page())
         self.stack.addWidget(self.update_page())
+        self.stack.addWidget(self.flash_page())
         self.stack.addWidget(self.system_page())
 
         layout.addWidget(self.menu)
@@ -93,6 +95,22 @@ class SettingsDialog(QDialog):
         lay.addWidget(auto)
         return w
 
+    def flash_page(self):
+        widget = QWidget()
+        lay = QVBoxLayout(widget)
+        text = QLabel("Флешка сканируется сама. Образ копируется во внутреннюю папку своей приставки.")
+        text.setWordWrap(True)
+        lay.addWidget(text)
+        button = QPushButton("Сканировать флешку")
+        button.clicked.connect(self.open_flash)
+        lay.addWidget(button)
+        lay.addStretch()
+        return widget
+
+    def open_flash(self):
+        from rom_import import RomImportDialog
+        RomImportDialog(self).exec()
+
     def system_page(self):
         w = QWidget()
         lay = QVBoxLayout(w)
@@ -112,4 +130,3 @@ class SettingsDialog(QDialog):
             return
         super().keyPressEvent(event)
 
-import os

@@ -7,7 +7,7 @@ import subprocess
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout,
+    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout,
 )
 
 CATS = ["Фильмы", "Музыка", "ТВ", "Игры", "Система"]
@@ -30,6 +30,15 @@ APPS = [
     {"cat": "Игры", "name": "Ядро NES", "source": "Debian", "kind": "apt", "pkg": "libretro-nestopia"},
     {"cat": "Игры", "name": "Ядро GBA", "source": "Debian", "kind": "apt", "pkg": "libretro-mgba"},
     {"cat": "Игры", "name": "Ядро Sega", "source": "Debian", "kind": "apt", "pkg": "libretro-genesisplusgx"},
+    {"cat": "Игры", "name": "Ядро PlayStation", "source": "Debian", "kind": "apt", "pkg": "libretro-pcsx-rearmed"},
+    {"cat": "Игры", "name": "SuperTux", "source": "Debian", "kind": "apt", "pkg": "supertux"},
+    {"cat": "Игры", "name": "Neverball", "source": "Debian", "kind": "apt", "pkg": "neverball"},
+    {"cat": "Игры", "name": "Pingus", "source": "Debian", "kind": "apt", "pkg": "pingus"},
+    {"cat": "Игры", "name": "Frozen Bubble", "source": "Debian", "kind": "apt", "pkg": "frozen-bubble"},
+    {"cat": "Игры", "name": "Wesnoth", "source": "Debian", "kind": "apt", "pkg": "wesnoth"},
+    {"cat": "Игры", "name": "ScummVM", "source": "Debian", "kind": "apt", "pkg": "scummvm"},
+    {"cat": "Игры", "name": "DOSBox", "source": "Debian", "kind": "apt", "pkg": "dosbox"},
+    {"cat": "Игры", "name": "Flare", "source": "Debian", "kind": "apt", "pkg": "flare-game"},
     {"cat": "Система", "name": "Flathub (подключить)", "source": "Flatpak", "kind": "flathub", "pkg": "flathub"},
     {"cat": "Система", "name": "Firefox ESR", "source": "Debian", "kind": "apt", "pkg": "firefox-esr"},
     {"cat": "Система", "name": "Chromium", "source": "Debian", "kind": "apt", "pkg": "chromium"},
@@ -50,6 +59,11 @@ class StoreDialog(QDialog):
         title.setObjectName("accent")
         root.addWidget(title)
 
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Поиск игр в Debian и Flathub")
+        self.search.returnPressed.connect(self.run_search)
+        root.addWidget(self.search)
+
         switch = QHBoxLayout()
         self.cat_buttons = []
         for cat in CATS:
@@ -69,7 +83,23 @@ class StoreDialog(QDialog):
         install.setFont(QFont("Arial", 18, QFont.Weight.Bold))
         install.clicked.connect(self.install_selected)
         root.addWidget(install)
+        self.search_hits = []
         self.set_cat(self.cat)
+
+    def run_search(self):
+        query = self.search.text().strip()
+        if len(query) < 2:
+            self.set_cat(self.cat)
+            return
+        self.search_hits = repo_search(query)
+        self.list.clear()
+        self.visible = self.search_hits
+        if not self.visible:
+            self.list.addItem("В репозиториях ничего не нашлось")
+            return
+        for app in self.visible:
+            self.list.addItem(f"{app['name']}   —   {app['source']}")
+        self.list.setCurrentRow(0)
 
     def set_cat(self, cat):
         self.cat = cat
@@ -110,6 +140,9 @@ class StoreDialog(QDialog):
         if event.key() == Qt.Key.Key_Escape:
             self.close()
             return
+        if self.search.hasFocus():
+            super().keyPressEvent(event)
+            return
         if event.key() == Qt.Key.Key_Left:
             i = CATS.index(self.cat)
             self.set_cat(CATS[(i - 1) % len(CATS)])
@@ -119,3 +152,57 @@ class StoreDialog(QDialog):
             self.set_cat(CATS[(i + 1) % len(CATS)])
             return
         super().keyPressEvent(event)
+
+
+def repo_search(query):
+    found = []
+    seen = set()
+    folded = query.lower()
+    for app in APPS:
+        if folded in app["name"].lower() or folded in app["pkg"].lower():
+            found.append(app)
+            seen.add((app["kind"], app["pkg"]))
+    try:
+        out = subprocess.check_output(["apt-cache", "search", "--names-only", query], text=True, timeout=25)
+    except Exception:
+        try:
+            out = subprocess.check_output(["apt-cache", "search", query], text=True, timeout=25)
+        except Exception:
+            out = ""
+    for line in out.splitlines():
+        if " - " not in line:
+            continue
+        pkg, desc = line.split(" - ", 1)
+        pkg = pkg.strip()
+        if not pkg or folded not in (pkg + " " + desc).lower():
+            continue
+        if ("apt", pkg) in seen:
+            continue
+        seen.add(("apt", pkg))
+        found.append({
+            "name": f"{pkg} — {desc.strip()[:70]}",
+            "source": "Debian",
+            "kind": "apt",
+            "pkg": pkg,
+        })
+        if len(found) >= 40:
+            return found
+    try:
+        flat = subprocess.check_output(
+            ["flatpak", "search", "--columns=application,name", query],
+            text=True, timeout=30,
+        )
+    except Exception:
+        flat = ""
+    for line in flat.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 2 or parts[0] in {"", "Application"}:
+            continue
+        if ("flatpak", parts[0]) in seen:
+            continue
+        seen.add(("flatpak", parts[0]))
+        found.append({"name": parts[1], "source": "Flathub", "kind": "flatpak", "pkg": parts[0]})
+        if len(found) >= 40:
+            break
+    return found
+
