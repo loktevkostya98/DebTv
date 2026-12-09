@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-DebTv Shell v0.2
+DebTv Shell v0.3
 Кастомная оболочка для ТВ-приставки. Делаем из старых ноутов пиздатую телеку!
-Навигация: стрелки / WASD / геймпад D-pad, Enter/А, Esc/Назад (не закрывает).
+Навигация: стрелки / WASD / геймпад D-pad, Enter/А, Esc/Назад (не закрывает оболочку).
 """
 
 import sys
@@ -14,6 +14,8 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QTimer, QSize
 from PyQt6.QtGui import QFont, QPixmap, QColor, QPalette, QIcon
+
+from settings import SettingsDialog
 
 class TopBar(QFrame):
     def __init__(self):
@@ -128,22 +130,34 @@ class DebTvShell(QMainWindow):
 
     def launch_app(self, name):
         print(f"Запуск: {name}")
-        # TODO: реальные запуски
         if name == "Терминал":
-            subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "14"])
+            subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "#00ff00"])
         elif name == "YouTube":
-            subprocess.Popen(["chromium", "--kiosk", "https://youtube.com"])
+            subprocess.Popen(["chromium", "--kiosk", "--app=https://www.youtube.com"])
+        elif name == "Яндекс Музыка":
+            subprocess.Popen(["chromium", "--kiosk", "--app=https://music.yandex.ru"])
+        elif name == "Spotify":
+            subprocess.Popen(["chromium", "--kiosk", "--app=https://open.spotify.com"])
+        elif name == "Кинопоиск":
+            subprocess.Popen(["chromium", "--kiosk", "--app=https://www.kinopoisk.ru"])
+        elif name == "IPTV":
+            subprocess.Popen(["mpv", "--fullscreen"])  # заглушка, потом playlist
+        elif name == "Файлы":
+            subprocess.Popen(["pcmanfm"])  # или thunar
+        elif name == "Эмуляторы":
+            subprocess.Popen(["retroarch"])
+        elif name == "Магазин":
+            print("Магазин приложений — в разработке")
         elif name == "Настройки":
-            # Пока заглушка
-            print("Открываем настройки...")
+            dlg = SettingsDialog(self)
+            dlg.exec()
 
     def keyPressEvent(self, event):
         key = event.key()
-        # Не закрываем оболочку
+        # Не закрываем оболочку на Esc / Alt+F4
         if key in (Qt.Key.Key_Escape, Qt.Key.Key_Alt, Qt.Key.Key_F4):
             event.accept()
             return
-        # Навигация стрелками уже работает через focus
         super().keyPressEvent(event)
 
 if __name__ == "__main__":
