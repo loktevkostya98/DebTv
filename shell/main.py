@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-DebTv Shell v0.5
-Кастомная оболочка. Делаем из старых ноутов пиздатую телеку!
-Реальный бар, свои клиенты, меню питания, системный запуск.
+DebTv Shell v0.6
+Делаем из старых ноутов пиздатую телеку!
+Бар скрывается в fullscreen, реальный мониторинг, системный.
 """
 
 import sys
@@ -54,7 +54,6 @@ class TopBar(QFrame):
 
     def update_info(self):
         self.clock.setText(datetime.now().strftime("%H:%M"))
-
         try:
             bat = psutil.sensors_battery()
             if bat:
@@ -148,9 +147,23 @@ class DebTvShell(QMainWindow):
         if self.icons:
             self.icons[0].setFocus()
 
+        # Таймер для проверки fullscreen (простой способ)
+        self.fs_timer = QTimer(self)
+        self.fs_timer.timeout.connect(self.check_fullscreen)
+        self.fs_timer.start(1000)
+
+    def check_fullscreen(self):
+        # Если активно окно не наше — скрываем бар (упрощённо для TV)
+        active = QApplication.activeWindow()
+        if active is not self:
+            self.topbar.hide()
+        else:
+            self.topbar.show()
+
     def launch_app(self, name):
+        self.topbar.hide()  # сразу прячем при запуске
         if name == "Терминал":
-            subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "#00ff00"])
+            subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "#00ff00", "-fullscreen"])
         elif name == "YouTube":
             subprocess.Popen([sys.executable, "/opt/DebTv/clients/youtube.py"])
         elif name == "Яндекс Музыка":
@@ -162,24 +175,26 @@ class DebTvShell(QMainWindow):
         elif name == "IPTV":
             subprocess.Popen(["mpv", "--fullscreen", "--playlist=/opt/DebTv/configs/iptv.m3u"])
         elif name == "Файлы":
-            subprocess.Popen(["pcmanfm", "--desktop-off"])
+            subprocess.Popen(["pcmanfm"])
         elif name == "Эмуляторы":
             subprocess.Popen(["retroarch"])
         elif name == "Магазин":
             dlg = StoreDialog(self)
             dlg.exec()
+            self.topbar.show()
         elif name == "Настройки":
             dlg = SettingsDialog(self)
             dlg.exec()
+            self.topbar.show()
         elif name == "Питание":
             dlg = PowerMenu(self)
             dlg.exec()
+            self.topbar.show()
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
             event.accept()
             return
-        # Power на F12 или длинное нажатие можно добавить
         if event.key() == Qt.Key.Key_F12:
             dlg = PowerMenu(self)
             dlg.exec()
