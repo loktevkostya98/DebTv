@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
@@ -21,23 +22,42 @@ PLAYLISTS = [
     Path("/opt/DebTv/configs/iptv.m3u"),
     Path.home() / ".config" / "debtv" / "iptv.m3u",
 ]
+REMOTE = [("Россия", "https://smart-iptv.ru/russia.m3u")]
+
+
+def fetch_remote():
+    paths = []
+    folder = Path.home() / ".config" / "debtv"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, url in REMOTE:
+        dest = folder / (name + ".m3u")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                dest.write_bytes(resp.read())
+        except Exception:
+            pass
+        if dest.exists() and dest.stat().st_size > 0:
+            paths.append((dest, name))
+    return paths
 
 
 def load_channels():
     channels = []
     seen = set()
-    for path in PLAYLISTS:
+    sources = [(path, "Свои") for path in PLAYLISTS] + fetch_remote()
+    for path, fallback in sources:
         if not path.exists():
             continue
         name = "Канал"
-        group = "Свои"
+        group = fallback
         for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
             line = raw.strip()
             if not line or line.startswith("#EXTM3U"):
                 continue
             if line.startswith("#EXTINF"):
                 found = re.search(r'group-title="([^"]*)"', line)
-                group = found.group(1) if found else "Свои"
+                group = found.group(1) if found else fallback
                 name = line.split(",", 1)[-1].strip() or "Канал"
                 continue
             if line.startswith("#"):
@@ -67,7 +87,8 @@ class IptvClient(QMainWindow):
                 self.groups.append(channel["group"])
         if not self.groups:
             self.groups = ["Свои"]
-        self.group_index = 0
+        if "Россия" in self.groups:
+            self.group_index = self.groups.index("Россия")
         self.visible = []
 
         root = QWidget()
