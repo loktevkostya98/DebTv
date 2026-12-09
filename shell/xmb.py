@@ -1,211 +1,351 @@
 #!/usr/bin/env python3
-"""
-DebTv XMB Shell - оформление как в PS3 XMB.
-Красивое, с анимациями, волнами и свечением.
-Делаем из старых ноутов пиздатую телеку!
-"""
+"""DebTv XMB. Категории: Фильмы, Музыка, ТВ, Игры, Система."""
 
-import sys
+import glob
 import os
+import shutil
+import struct
 import subprocess
+import sys
+import time
+
 import psutil
-from datetime import datetime
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QFrame, QStackedWidget, QGraphicsOpacityEffect
+    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow,
+    QVBoxLayout, QWidget,
 )
-from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QParallelAnimationGroup, QPoint
-from PyQt6.QtGui import QFont, QColor, QPalette
 
-class CategoryButton(QPushButton):
-    def __init__(self, name, icon="🎮"):
-        super().__init__(f"{icon}\n{name}")
-        self.name = name
-        self.setFixedSize(160, 100)
-        self.setFont(QFont("Arial", 14, QFont.Weight.Bold))
-        self.setStyleSheet("""
-            QPushButton {
-                background: rgba(20, 20, 40, 180);
-                color: #aaaaaa;
-                border: 2px solid #334455;
-                border-radius: 12px;
-            }
-            QPushButton:focus {
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #00aaff, stop:1 #0066cc);
-                color: white;
-                border: 3px solid #00ffff;
-            }
-        """)
+sys.path.insert(0, "/opt/DebTv/clients")
+sys.path.insert(0, "/opt/DebTv/shell")
+
+from accounts import pick_profile  # noqa: E402
+from catalog import CATEGORIES  # noqa: E402
+from power import PowerMenu  # noqa: E402
+from settings import SettingsDialog  # noqa: E402
+from splash import SplashScreen  # noqa: E402
+from store import StoreDialog  # noqa: E402
+from web import open_web  # noqa: E402
+
+NAV_KEYS = {
+    Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down,
+    Qt.Key.Key_F12, Qt.Key.Key_Escape, Qt.Key.Key_F4,
+}
+
+
+class PadReader:
+    """Джойстик Linux /dev/input/js*: крестовина и кнопка A."""
+
+    def __init__(self):
+        self.fd = None
+        self.next_try = 0.0
+
+    def poll(self):
+        now = time.monotonic()
+        if self.fd is None:
+            if now < self.next_try:
+                return []
+            self.next_try = now + 2
+            for path in sorted(glob.glob("/dev/input/js*")):
+                try:
+                    self.fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                    break
+                except OSError:
+                    continue
+            if self.fd is None:
+                return []
+        out = []
+        try:
+            while True:
+                try:
+                    data = os.read(self.fd, 8)
+                except BlockingIOError:
+                    break
+                if len(data) < 8:
+                    break
+                _t, value, etype, number = struct.unpack("IhBB", data)
+                if etype & 0x80:
+                    continue
+                out.append((etype, number, value))
+        except OSError:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+            self.fd = None
+        return out
+
+
+class ItemButton(QFrame):
+    def __init__(self, item, launch, parent=None):
+        super().__init__(parent)
+        self.item = item
+        self._launch = launch
+        self.setFixedSize(420, 64)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._paint(False)
+        lay = QHBoxLayout(self)
+        icon = QLabel(item["icon"])
+        icon.setFont(QFont("Arial", 14, QFont.Weight.Bold))
+        icon.setStyleSheet("color:#00ffff; background:transparent;")
+        icon.setFixedWidth(48)
+        name = QLabel(item["name"])
+        name.setFont(QFont("Arial", 18, QFont.Weight.Bold))
+        name.setStyleSheet("color:white; background:transparent;")
+        lay.addWidget(icon)
+        lay.addWidget(name)
 
-class AppButton(QPushButton):
-    def __init__(self, name, icon="▶️"):
-        super().__init__(f"  {icon}  {name}")
-        self.name = name
-        self.setFixedHeight(60)
-        self.setFont(QFont("Arial", 18))
-        self.setStyleSheet("""
-            QPushButton {
-                background: rgba(10, 10, 30, 160);
-                color: #cccccc;
-                border: none;
-                border-left: 4px solid transparent;
-                text-align: left;
-                padding-left: 20px;
-            }
-            QPushButton:focus {
-                background: rgba(0, 170, 255, 100);
-                color: white;
-                border-left: 6px solid #00ffff;
-            }
-        """)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    def _paint(self, focused):
+        border = "#00ffff" if focused else "#1d4e89"
+        bg = "#16324f" if focused else "#10182a"
+        self.setStyleSheet(
+            f"background:{bg}; border:3px solid {border}; border-radius:12px;"
+        )
 
-class XMBShell(QMainWindow):
+    def focusInEvent(self, event):
+        self._paint(True)
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event):
+        self._paint(False)
+        super().focusOutEvent(event)
+
+    def mousePressEvent(self, event):
+        self._launch(self.item)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self._launch(self.item)
+            return
+        win = self.window()
+        if event.key() in NAV_KEYS and hasattr(win, "handle_nav"):
+            win.handle_nav(event)
+            return
+        super().keyPressEvent(event)
+
+
+class DebTvXMB(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("DebTv XMB")
+        self.setWindowTitle("DebTv")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
-        self.setStyleSheet("background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #050510, stop:1 #0a1530);")
+        self.setStyleSheet(
+            "QMainWindow {background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #05060f, stop:1 #140821);}"
+        )
+        self.cat_index = 0
+        self.buttons = []
+        self.pad = PadReader()
+        self._pad_until = 0.0
 
         central = QWidget()
         self.setCentralWidget(central)
-        layout = QVBoxLayout(central)
-        layout.setContentsMargins(40, 40, 40, 40)
+        self.root = QVBoxLayout(central)
+        self.root.setContentsMargins(36, 16, 36, 16)
 
-        # Верхний бар
-        self.topbar = QLabel("DebTv  |  00:00  |  🔋 --%  |  🌐 -- Мбит/с")
-        self.topbar.setFont(QFont("Arial", 16))
-        self.topbar.setStyleSheet("color: #00ffff; background: rgba(0,0,0,150); padding: 10px; border-radius: 8px;")
-        layout.addWidget(self.topbar)
+        who = os.environ.get("DEBTV_PROFILE_NAME", "Гость")
+        self.top = QLabel(who)
+        self.top.setFont(QFont("Arial", 16, QFont.Weight.Bold))
+        self.top.setStyleSheet("color:#00ffff; background:transparent;")
+        self.root.addWidget(self.top)
 
-        # Категории (XMB horizontal)
-        cat_layout = QHBoxLayout()
-        self.categories = [
-            ("Медиа", "🎬"),
-            ("Игры", "🎮"),
-            ("Система", "⚙️"),
-            ("Сеть", "🌐"),
-        ]
-        self.cat_buttons = []
-        for name, icon in self.categories:
-            btn = CategoryButton(name, icon)
-            btn.clicked.connect(lambda c, n=name: self.select_category(n))
-            cat_layout.addWidget(btn)
-            self.cat_buttons.append(btn)
-        layout.addLayout(cat_layout)
+        self.cat_row = QHBoxLayout()
+        self.cat_row.setSpacing(18)
+        self.cat_labels = []
+        for cat in CATEGORIES:
+            lbl = QLabel(cat["title"])
+            lbl.setFont(QFont("Arial", 20, QFont.Weight.Bold))
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.cat_row.addWidget(lbl)
+            self.cat_labels.append(lbl)
+        self.root.addLayout(self.cat_row)
 
-        # Вертикальный список приложений (анимированный)
-        self.app_stack = QStackedWidget()
-        self.app_lists = {}
+        self.items_col = QVBoxLayout()
+        self.items_col.setSpacing(8)
+        self.items_col.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.root.addLayout(self.items_col)
+        self.root.addStretch()
 
-        media_apps = [("YouTube", "▶️"), ("Яндекс Музыка", "🎵"), ("Spotify", "💿"), ("Кинопоиск", "🎬"), ("IPTV", "📺")]
-        game_apps = [("Эмуляторы", "🎮"), ("Файлы", "📁")]
-        system_apps = [("Настройки", "⚙️"), ("Терминал", "💻"), ("Магазин", "🛒"), ("Питание", "⏻")]
+        self.show_category(0)
+        timer = QTimer(self)
+        timer.timeout.connect(self.tick)
+        timer.start(1500)
+        self.tick()
+        pad_timer = QTimer(self)
+        pad_timer.timeout.connect(self.poll_pad)
+        pad_timer.start(40)
 
-        for cat_name, apps in [("Медиа", media_apps), ("Игры", game_apps), ("Система", system_apps)]:
-            w = QWidget()
-            v = QVBoxLayout(w)
-            for aname, aicon in apps:
-                abtn = AppButton(aname, aicon)
-                abtn.clicked.connect(lambda c, n=aname: self.launch_app(n))
-                v.addWidget(abtn)
-            v.addStretch()
-            self.app_stack.addWidget(w)
-            self.app_lists[cat_name] = w
-
-        layout.addWidget(self.app_stack)
-        layout.addStretch()
-
-        self.current_cat = 0
-        self.select_category("Медиа")
-
-        # Анимация волны / свечения
-        self.anim_timer = QTimer(self)
-        self.anim_timer.timeout.connect(self.animate_glow)
-        self.anim_timer.start(50)
-        self.glow_phase = 0
-
-        self.info_timer = QTimer(self)
-        self.info_timer.timeout.connect(self.update_info)
-        self.info_timer.start(2000)
-        self.prev_net = psutil.net_io_counters()
-        self.update_info()
-
-    def select_category(self, name):
-        for i, (cname, _) in enumerate(self.categories):
-            if cname == name:
-                self.current_cat = i
-                self.app_stack.setCurrentIndex(i)
-                # Анимация появления
-                effect = QGraphicsOpacityEffect(self.app_stack)
-                self.app_stack.setGraphicsEffect(effect)
-                anim = QPropertyAnimation(effect, b"opacity")
-                anim.setDuration(300)
-                anim.setStartValue(0.0)
-                anim.setEndValue(1.0)
-                anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-                anim.start()
-                break
-
-    def animate_glow(self):
-        self.glow_phase = (self.glow_phase + 2) % 360
-        # Простое пульсирующее свечение на фокусе
-        focused = self.focusWidget()
-        if isinstance(focused, (CategoryButton, AppButton)):
-            # можно добавить динамический border цвет
-            pass
-
-    def update_info(self):
-        clock = datetime.now().strftime("%H:%M")
+    def tick(self):
+        who = os.environ.get("DEBTV_PROFILE_NAME", "Гость")
         try:
             bat = psutil.sensors_battery()
-            bat_txt = f"{int(bat.percent)}%" if bat else "AC"
-        except:
-            bat_txt = "--"
-        try:
-            curr = psutil.net_io_counters()
-            delta = (curr.bytes_recv + curr.bytes_sent) - (self.prev_net.bytes_recv + self.prev_net.bytes_sent)
-            mbps = (delta * 8) / (2 * 1_000_000)
-            net_txt = f"{mbps:.1f}"
-            self.prev_net = curr
-        except:
-            net_txt = "--"
-        self.topbar.setText(f"DebTv  |  {clock}  |  🔋 {bat_txt}  |  🌐 {net_txt} Мбит/с")
+            power = f"{int(bat.percent)}%" if bat else "сеть"
+        except Exception:
+            power = "--"
+        self.top.setText(
+            f"{who}    {time.strftime('%H:%M')}    батарея {power}    F12 питание"
+        )
 
-    def launch_app(self, name):
-        self.hide()
-        if name == "YouTube":
-            subprocess.Popen([sys.executable, "/opt/DebTv/clients/youtube.py"])
-        elif name == "Эмуляторы":
-            subprocess.Popen(["retroarch"])
-        elif name == "Настройки":
-            from settings import SettingsDialog
-            dlg = SettingsDialog()
-            dlg.exec()
-        # ... другие запуски аналогично
-        else:
-            # фоллбэк на старые
-            subprocess.Popen(["chromium", "--kiosk", "https://example.com"])
-        self.show()
+    def show_category(self, index):
+        self.cat_index = index % len(CATEGORIES)
+        for i, lbl in enumerate(self.cat_labels):
+            if i == self.cat_index:
+                lbl.setStyleSheet("color:#00ffff; border-bottom:4px solid #00ffff; padding:6px;")
+            else:
+                lbl.setStyleSheet("color:#8d93a8; padding:6px;")
+        while self.items_col.count():
+            item = self.items_col.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.buttons = []
+        for entry in CATEGORIES[self.cat_index]["items"]:
+            btn = ItemButton(entry, self.launch)
+            self.items_col.addWidget(btn)
+            self.buttons.append(btn)
+        if self.buttons:
+            self.buttons[0].setFocus()
+
+    def _move(self, delta):
+        if not self.buttons:
+            return
+        focused = self.focusWidget()
+        try:
+            idx = self.buttons.index(focused)
+        except ValueError:
+            idx = 0
+        nxt = max(0, min(len(self.buttons) - 1, idx + delta))
+        self.buttons[nxt].setFocus()
+
+    def _activate(self):
+        focused = self.focusWidget()
+        if isinstance(focused, ItemButton):
+            self.launch(focused.item)
+
+    def poll_pad(self):
+        now = time.monotonic()
+        for etype, number, value in self.pad.poll():
+            if etype == 1 and value == 1 and number == 0:
+                self._activate()
+                continue
+            if etype == 1 and value == 1 and number == 7:
+                PowerMenu(self).exec()
+                continue
+            dx = dy = 0
+            if etype == 1 and value == 1:
+                dx, dy = {11: (0, -1), 12: (0, 1), 13: (-1, 0), 14: (1, 0)}.get(number, (0, 0))
+            elif etype == 2 and number in (0, 1, 6, 7) and abs(value) > 20000:
+                if number in (0, 6):
+                    dx = 1 if value > 0 else -1
+                else:
+                    dy = 1 if value > 0 else -1
+            if not dx and not dy:
+                continue
+            if now < self._pad_until:
+                continue
+            self._pad_until = now + 0.22
+            if dx:
+                self.show_category(self.cat_index + dx)
+            if dy:
+                self._move(dy)
+
+    def launch(self, item):
+        kind = item["kind"]
+        if kind == "web":
+            open_web(item["url"], drm=item.get("drm", False))
+            return
+        if kind == "py":
+            subprocess.Popen([sys.executable, item["path"]], env=os.environ.copy())
+            return
+        if kind == "bin":
+            exe = item["cmd"][0]
+            if shutil.which(exe):
+                subprocess.Popen(item["cmd"])
+                return
+            fallback = item.get("fallback")
+            if fallback:
+                self.launch(fallback)
+                return
+            apt = item.get("apt")
+            if apt:
+                subprocess.Popen([
+                    "xterm", "-fa", "DejaVu Sans Mono", "-fs", "16",
+                    "-e", "bash", "-lc",
+                    f"sudo -n apt-get install -y {apt}; echo; read -p 'Enter' x",
+                ])
+            return
+        if kind == "flatpak":
+            if shutil.which("flatpak") and _flatpak_installed(item["app"]):
+                subprocess.Popen(["flatpak", "run", item["app"]])
+                return
+            fallback = item.get("fallback")
+            if fallback:
+                self.launch(fallback)
+            return
+        if kind == "dialog":
+            dialog = item["dialog"]
+            if dialog == "settings":
+                SettingsDialog(self).exec()
+            elif dialog == "store":
+                StoreDialog(self).exec()
+            elif dialog == "power":
+                PowerMenu(self).exec()
+            elif dialog == "account":
+                os.execv(sys.executable, [sys.executable, "/opt/DebTv/shell/xmb.py"])
+
+    def handle_nav(self, event):
+        key = event.key()
+        if key == Qt.Key.Key_Left:
+            self.show_category(self.cat_index - 1)
+            return
+        if key == Qt.Key.Key_Right:
+            self.show_category(self.cat_index + 1)
+            return
+        if key == Qt.Key.Key_Down:
+            self._move(1)
+            return
+        if key == Qt.Key.Key_Up:
+            self._move(-1)
+            return
+        if key == Qt.Key.Key_F12:
+            PowerMenu(self).exec()
+            return
+        if key in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
+            event.accept()
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
-            event.accept()
+        if event.key() in NAV_KEYS or event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self.handle_nav(event)
             return
-        # Навигация стрелками между категориями
-        if event.key() == Qt.Key.Key_Left:
-            self.current_cat = (self.current_cat - 1) % len(self.categories)
-            self.select_category(self.categories[self.current_cat][0])
-            self.cat_buttons[self.current_cat].setFocus()
-        elif event.key() == Qt.Key.Key_Right:
-            self.current_cat = (self.current_cat + 1) % len(self.categories)
-            self.select_category(self.categories[self.current_cat][0])
-            self.cat_buttons[self.current_cat].setFocus()
         super().keyPressEvent(event)
 
-if __name__ == "__main__":
+
+def _flatpak_installed(app_id):
+    try:
+        out = subprocess.check_output(
+            ["flatpak", "list", "--app", "--columns=application"], text=True,
+        )
+    except Exception:
+        return False
+    return app_id in out.split()
+
+
+def main():
     app = QApplication(sys.argv)
-    shell = XMBShell()
+    app.setStyle("Fusion")
+    splash = SplashScreen()
+    splash.show()
+    app.processEvents()
+
+    def start():
+        splash.close()
+        pick_profile()
+        app.shell = DebTvXMB()
+        app.shell.show()
+
+    QTimer.singleShot(1600, start)
     sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""
-DebTv Power Menu — выключение / перезагрузка / сон в стиле XMB.
-"""
+"""Меню питания. systemctl через sudo, правило ставит install.sh."""
 
 import subprocess
-from PyQt6.QtWidgets import QDialog, QVBoxLayout, QPushButton, QLabel
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import QDialog, QLabel, QPushButton, QVBoxLayout
+
 
 class PowerMenu(QDialog):
     def __init__(self, parent=None):
@@ -27,9 +27,9 @@ class PowerMenu(QDialog):
         lay.addWidget(title)
 
         buttons = [
-            ("Перезагрузка", ["systemctl", "reboot"]),
-            ("Выключение", ["systemctl", "poweroff"]),
-            ("Сон", ["systemctl", "suspend"]),
+            ("Перезагрузка", ["sudo", "-n", "systemctl", "reboot"]),
+            ("Выключение", ["sudo", "-n", "systemctl", "poweroff"]),
+            ("Сон", ["sudo", "-n", "systemctl", "suspend"]),
             ("Отмена", None),
         ]
 
@@ -37,21 +37,12 @@ class PowerMenu(QDialog):
             btn = QPushButton(text)
             btn.setFixedSize(420, 90)
             btn.setFont(QFont("Arial", 22, QFont.Weight.Bold))
-            btn.setStyleSheet("""
-                QPushButton {
-                    background: #1a1a40;
-                    border: 3px solid #00aaff;
-                    border-radius: 14px;
-                    color: white;
-                }
-                QPushButton:hover, QPushButton:focus {
-                    background: #00ffff;
-                    color: black;
-                    border: 3px solid white;
-                }
-            """)
+            btn.setStyleSheet(
+                "QPushButton {background:#1a1a40; border:3px solid #00aaff; border-radius:14px; color:white;}"
+                "QPushButton:hover, QPushButton:focus {background:#00ffff; color:black; border:3px solid white;}"
+            )
             if cmd:
-                btn.clicked.connect(lambda c, cmd=cmd: subprocess.Popen(cmd))
+                btn.clicked.connect(lambda _=False, cmd=cmd: subprocess.Popen(cmd))
             else:
                 btn.clicked.connect(self.close)
             lay.addWidget(btn)

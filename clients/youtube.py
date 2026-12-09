@@ -57,7 +57,6 @@ class YouTubeClient(QMainWindow):
         self.results.clear()
         self.videos = []
         try:
-            # yt-dlp поиск
             cmd = ["yt-dlp", "--flat-playlist", "--print", "%(id)s|%(title)s", f"ytsearch10:{query}"]
             out = subprocess.check_output(cmd, text=True, timeout=30)
             for line in out.strip().splitlines():
@@ -73,12 +72,14 @@ class YouTubeClient(QMainWindow):
         if 0 <= idx < len(self.videos):
             vid, title = self.videos[idx]
             url = f"https://www.youtube.com/watch?v={vid}"
-            # Воспроизведение в mpv с yt-dlp
             subprocess.Popen(["mpv", "--fullscreen", "--ytdl-format=best", url])
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
             self.close()
+            return
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not self.search.hasFocus():
+            self.play_selected()
             return
         super().keyPressEvent(event)
 

@@ -1,37 +1,96 @@
 #!/bin/bash
-# DebTv Installer v0.6 - Делаем из старого ноута пиздатую ТВ-приставку
-# XMB-стиль как в PS3 с анимациями. Системно.
+# DebTv — одна команда. Debian, Flathub, Spotify, Chrome, оболочка XMB.
+set -euo pipefail
 
-set -e
+echo "DebTv: ставим систему"
 
-echo "📺 DebTv Installer v0.6 запущен! XMB-стиль..."
+export DEBIAN_FRONTEND=noninteractive
 
-apt update && apt upgrade -y
+enable_debian_components() {
+  if [[ -f /etc/apt/sources.list.d/debian.sources ]]; then
+    sed -i -E 's/^Components:.*/Components: main contrib non-free non-free-firmware/' \
+      /etc/apt/sources.list.d/debian.sources || true
+  fi
+  if [[ -f /etc/apt/sources.list ]]; then
+    sed -i -E 's/ (trixie|trixie-updates|trixie-security) main$/ \1 main contrib non-free non-free-firmware/' \
+      /etc/apt/sources.list || true
+  fi
+}
 
-apt install -y \
+enable_debian_components
+apt-get update
+apt-get upgrade -y
+apt-get install -y \
   xorg openbox lightdm \
-  python3 python3-pip python3-venv \
-  git curl wget \
+  python3 python3-pip python3-venv python3-pyqt6 \
+  git curl wget ca-certificates gnupg \
   network-manager network-manager-gnome \
   bluez bluez-tools \
-  pulseaudio pavucontrol \
+  pipewire pipewire-pulse wireplumber pavucontrol \
   mesa-utils \
   firmware-atheros firmware-misc-nonfree \
   unclutter xdotool wmctrl \
-  retroarch libretro-core-info \
-  chromium mpv vlc firefox-esr \
+  retroarch libretro-core-info libretro-snes9x \
+  chromium mpv vlc kodi celluloid firefox-esr \
   flatpak \
   joystick joycond xboxdrv \
   udev plymouth plymouth-themes \
   build-essential python3-dev \
   pcmanfm xterm fonts-dejavu \
   yt-dlp ffmpeg \
-  cron
+  cron sudo
+
+apt-get install -y strawberry smplayer audacious || true
 
 if ! id -u debtv >/dev/null 2>&1; then
-  useradd -m -s /bin/bash -G video,audio,input,netdev,bluetooth debtv
+  useradd -m -s /bin/bash -G video,audio,input,netdev,bluetooth,sudo debtv
   echo "debtv:debtv" | chpasswd
 fi
+usermod -aG video,audio,input,netdev,bluetooth,sudo debtv || true
+install -d -m 755 /home/debtv/ROMs
+chown debtv:debtv /home/debtv/ROMs
+
+cat > /etc/sudoers.d/debtv << 'EOF'
+debtv ALL=(ALL) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt, /usr/bin/systemctl, /usr/bin/poweroff, /usr/bin/reboot, /usr/bin/flatpak
+EOF
+chmod 440 /etc/sudoers.d/debtv
+
+install -d -m 755 /etc/apt/keyrings
+install_apt_key() {
+  local url="$1" dest="$2" tmp
+  tmp=$(mktemp)
+  if ! curl -fsSL "$url" -o "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if gpg --dearmor < "$tmp" > "$dest" 2>/dev/null && [[ -s "$dest" ]]; then
+    rm -f "$tmp"
+    return 0
+  fi
+  mv "$tmp" "$dest"
+  [[ -s "$dest" ]]
+}
+
+if install_apt_key https://download.spotify.com/debian/pubkey_6224F9941A8AA6D1.gpg /etc/apt/keyrings/spotify.gpg; then
+  echo 'deb [signed-by=/etc/apt/keyrings/spotify.gpg] https://repository.spotify.com stable non-free' \
+    > /etc/apt/sources.list.d/spotify.list
+  apt-get update || true
+  apt-get install -y spotify-client || true
+else
+  echo "Репозиторий Spotify недоступен"
+fi
+
+if install_apt_key https://dl.google.com/linux/linux_signing_key.pub /etc/apt/keyrings/google-chrome.gpg; then
+  echo 'deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main' \
+    > /etc/apt/sources.list.d/google-chrome.list
+  apt-get update || true
+  apt-get install -y google-chrome-stable || true
+else
+  echo "Chrome не скачался, Netflix откроется в Chromium"
+fi
+
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+flatpak install -y --noninteractive flathub io.freetubeapp.FreeTube app.ytmdesktop.ytmdesktop || true
 
 cd /opt
 rm -rf DebTv
@@ -42,18 +101,36 @@ python3 -m venv /opt/DebTv/venv
 /opt/DebTv/venv/bin/pip install --upgrade pip
 /opt/DebTv/venv/bin/pip install PyQt6 requests psutil
 
-# XMB по умолчанию
+sudo -u debtv mkdir -p /home/debtv/.config/debtv
+if [[ ! -f /home/debtv/.config/debtv/iptv.m3u ]]; then
+  cp /opt/DebTv/configs/iptv.m3u /home/debtv/.config/debtv/iptv.m3u
+  chown debtv:debtv /home/debtv/.config/debtv/iptv.m3u
+fi
+if [[ ! -f /home/debtv/.config/debtv/radio.m3u ]]; then
+  cp /opt/DebTv/configs/radio.m3u /home/debtv/.config/debtv/radio.m3u
+  chown debtv:debtv /home/debtv/.config/debtv/radio.m3u
+fi
+
 mkdir -p /etc/xdg/openbox
 cat > /etc/xdg/openbox/autostart << 'EOF'
 unclutter -idle 2 &
 /opt/DebTv/venv/bin/python /opt/DebTv/shell/xmb.py &
 EOF
 
-cp /opt/DebTv/configs/debtv.service /etc/systemd/system/
-systemctl daemon-reload
-
-systemctl enable NetworkManager bluetooth
+cp /opt/DebTv/configs/debtv.service /etc/systemd/system/ || true
+systemctl daemon-reload || true
+systemctl enable NetworkManager bluetooth || true
 systemctl start NetworkManager bluetooth || true
+
+systemctl set-default graphical.target
+systemctl enable lightdm || true
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat > /etc/lightdm/lightdm.conf.d/50-debtv.conf << 'EOF'
+[Seat:*]
+autologin-user=debtv
+autologin-user-timeout=0
+autologin-session=openbox
+EOF
 
 bash /opt/DebTv/scripts/setup_gamepads.sh || true
 bash /opt/DebTv/scripts/setup_boot.sh || true
@@ -61,12 +138,6 @@ bash /opt/DebTv/scripts/setup_boot.sh || true
 echo "0 */6 * * * root /opt/DebTv/scripts/auto_update.sh >> /var/log/debtv-update.log 2>&1" > /etc/cron.d/debtv-update
 chmod 644 /etc/cron.d/debtv-update
 
-usermod -aG video,audio,input debtv || true
-
-echo "✅ Установка завершена! XMB-оболочка как в PS3."
-echo "Пользователь: debtv / debtv"
-echo "Перезагрузи — наслаждайся анимациями."
-echo "Репо: https://github.com/loktevkostya98/DebTv"
-echo "Делаем пиздато! 🔥"
-
 chmod +x /opt/DebTv/install.sh /opt/DebTv/scripts/*.sh /opt/DebTv/clients/*.py /opt/DebTv/shell/*.py 2>/dev/null || true
+
+echo "Готово. Логин debtv / debtv. Репо: https://github.com/loktevkostya98/DebTv"

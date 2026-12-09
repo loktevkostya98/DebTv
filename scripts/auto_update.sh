@@ -1,22 +1,25 @@
 #!/bin/bash
-# DebTv auto-update — фоновое обновление неиспользуемых приложений
-# systemd timer или cron
+# Фоновое обновление. Пока крутится плеер — apt upgrade не трогаем.
+set -euo pipefail
 
-set -e
+echo "DebTv: проверка обновлений"
 
-echo "🔄 DebTv: проверка обновлений..."
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq || true
 
-apt update -qq
-
-# Проверяем, есть ли активные графические сессии
-if pgrep -u debtv -f "main.py|chromium|mpv|retroarch" >/dev/null; then
-  echo "Активные приложения — пропускаем обновление"
+if pgrep -u debtv -f "chromium|chrome|mpv|retroarch|spotify|kodi|vlc|celluloid|iptvnator" >/dev/null; then
+  echo "Идёт просмотр или игра — apt upgrade пропущен"
 else
-  apt upgrade -y
-  echo "Система обновлена в фоне"
+  apt-get upgrade -y || true
+  echo "Пакеты обновлены"
 fi
 
-# Обновляем саму оболочку
-cd /opt/DebTv && git pull || true
+if [[ -d /opt/DebTv/.git ]]; then
+  git -C /opt/DebTv pull --ff-only || true
+fi
 
-echo "✅ Автообновление завершено"
+if command -v flatpak >/dev/null; then
+  flatpak update -y --noninteractive || true
+fi
+
+echo "Автообновление завершено"
