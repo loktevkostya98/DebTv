@@ -11,7 +11,7 @@ import sys
 import time
 
 import psutil
-from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF
+from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF, QProcess
 from PyQt6.QtGui import (
     QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient,
 )
@@ -120,13 +120,13 @@ class XMBView(QWidget):
         color = QColor(self.shell.color())
         for band in range(3):
             path = QPainterPath()
-            base = height * (0.62 + band * 0.1)
+            base = height * (0.82 + band * 0.06)
             path.moveTo(0, base)
             for x in range(0, width + 20, 20):
-                y = base + math.sin(x * 0.01 + self.phase + band * 0.7) * (16 + band * 8)
+                y = base + math.sin(x * 0.012 + self.phase + band * 0.7) * (10 + band * 4)
                 path.lineTo(x, y)
             stroke = QColor(color)
-            stroke.setAlpha(50 - band * 12)
+            stroke.setAlpha(36 - band * 8)
             painter.setPen(QPen(stroke, 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(path)
@@ -154,49 +154,61 @@ class XMBView(QWidget):
         painter.setPen(QPen(QColor("#ffffff") if bright else QColor(color), 2))
         painter.drawEllipse(QPointF(x, y), radius, radius)
         painter.setPen(QColor("#05060f") if bright else QColor("#ffffff"))
-        painter.setFont(QFont("DejaVu Sans", max(10, int(radius * 0.42)), QFont.Weight.Bold))
-        painter.drawText(QRectF(x - radius, y - radius, radius * 2, radius * 2), Qt.AlignmentFlag.AlignCenter, text)
+        painter.setFont(QFont("DejaVu Sans", max(8, int(radius * 0.36)), QFont.Weight.Bold))
+        painter.drawText(QRectF(x - radius, y - radius, radius * 2, radius * 2), Qt.AlignmentFlag.AlignCenter, text[:2])
+
+    def _layout(self):
+        width, height = max(self.width(), 640), max(self.height(), 480)
+        spacing = min(150, max(108, (width - 220) / 4))
+        anchor = max(170, min(width * 0.30, width * 0.5))
+        cat_y = max(100, int(height * 0.16))
+        pitch = min(72, max(54, (height - cat_y - 150) / 7))
+        item_y = cat_y + 108
+        return spacing, anchor, cat_y, pitch, item_y
 
     def _categories(self, painter):
         shell = self.shell
-        anchor_x = self.width() * 0.28
-        y = 128
-        spacing = 168
+        spacing, anchor, y, _pitch, _item_y = self._layout()
         self.hits = []
         for index, cat in enumerate(shell.categories):
-            x = anchor_x + (index - self.anim_cat) * spacing
-            if x < -80 or x > self.width() + 80:
+            x = anchor + (index - self.anim_cat) * spacing
+            if x < -40 or x > self.width() + 40:
                 continue
             active = index == shell.cat_index
             color = CAT_COLOR.get(cat["id"], "#00ffff")
-            self._orb(painter, x, y, 34 if active else 26, color, cat["title"][:1], active)
-            painter.setPen(QColor("#ffffff") if active else QColor("#8d93a8"))
-            painter.setFont(QFont("DejaVu Sans", 16 if active else 13, QFont.Weight.Bold))
-            painter.drawText(QRectF(x - 80, y + 42, 160, 28), Qt.AlignmentFlag.AlignCenter, cat["title"])
-            self.hits.append((QRectF(x - 40, y - 40, 80, 110), "cat", index))
+            self._orb(painter, x, y, 32 if active else 24, color, cat["title"][:1], active)
+            if 90 < x < self.width() - 90:
+                painter.setPen(QColor("#ffffff") if active else QColor("#8d93a8"))
+                painter.setFont(QFont("DejaVu Sans", 15 if active else 12, QFont.Weight.Bold))
+                painter.drawText(QRectF(x - 70, y + 40, 140, 26), Qt.AlignmentFlag.AlignCenter, cat["title"])
+            self.hits.append((QRectF(x - 36, y - 36, 72, 100), "cat", index))
 
     def _items(self, painter):
         shell = self.shell
         items = shell.categories[shell.cat_index]["items"]
+        spacing, anchor, _cat_y, pitch, anchor_y = self._layout()
+        x = anchor + (shell.cat_index - self.anim_cat) * spacing
         if not items:
             painter.setPen(QColor("#8d93a8"))
             painter.setFont(QFont("DejaVu Sans", 16))
-            painter.drawText(int(self.width() * 0.28) - 40, 280, "Пусто")
+            painter.drawText(int(x) - 20, int(anchor_y), "Пусто")
             return
-        x = self.width() * 0.28
-        anchor_y = 250
         color = shell.color()
         for index, item in enumerate(items):
-            y = anchor_y + (index - self.anim_item) * 86
-            if y < 160 or y > self.height() + 40:
+            y = anchor_y + (index - self.anim_item) * pitch
+            if y < _cat_y + 70 or y > self.height() - 16:
                 continue
             active = index == shell.item_index
-            radius = 30 if active else 20
-            self._orb(painter, x, y, radius, color, item.get("icon", "•")[:1], active)
+            radius = 26 if active else 18
+            self._orb(painter, x, y, radius, color, item.get("icon", "•"), active)
             painter.setPen(QColor("#ffffff") if active else QColor("#c5c8d4"))
-            painter.setFont(QFont("DejaVu Sans", 22 if active else 16, QFont.Weight.Bold))
-            painter.drawText(QRectF(x + 48, y - 18, 520, 36), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, item["name"])
-            self.hits.append((QRectF(x - 36, y - 36, 560, 72), "item", index))
+            painter.setFont(QFont("DejaVu Sans", 20 if active else 15, QFont.Weight.Bold))
+            painter.drawText(
+                QRectF(x + 44, y - 16, self.width() - x - 60, 32),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                item["name"],
+            )
+            self.hits.append((QRectF(x - 34, y - 30, self.width() - x, pitch - 4), "item", index))
 
     def mousePressEvent(self, event):
         point = event.position()
@@ -214,7 +226,7 @@ class DebTvXMB(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("DebTv")
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.showFullScreen()
         self.cat_index = 0
         self.item_index = 0
@@ -307,45 +319,87 @@ class DebTvXMB(QMainWindow):
 
     def launch(self, item):
         kind = item["kind"]
-        if kind == "web":
-            open_web(item["url"], drm=item.get("drm", False))
-            return
-        if kind == "py":
-            subprocess.Popen([sys.executable, item["path"]], env=os.environ.copy())
-            return
-        if kind == "bin":
-            exe = item["cmd"][0]
-            if shutil.which(exe):
-                subprocess.Popen(item["cmd"])
+        try:
+            if kind == "web":
+                open_web(item["url"], drm=item.get("drm", False))
+                self.lower()
                 return
-            fallback = item.get("fallback")
-            if fallback:
-                self.launch(fallback)
+            if kind == "py":
+                self._spawn([sys.executable, item["path"]])
                 return
-            apt = item.get("apt")
-            if apt:
-                start_job("apt", apt)
-            return
-        if kind == "flatpak":
-            if shutil.which("flatpak") and _flatpak_installed(item["app"]):
-                subprocess.Popen(["flatpak", "run", item["app"]])
+            if kind == "bin":
+                exe = item["cmd"][0]
+                if exe == "bash" and not shutil.which("xterm"):
+                    self.status_left = "Нет xterm"
+                    return
+                if shutil.which(exe):
+                    self._spawn(item["cmd"])
+                    return
+                fallback = item.get("fallback")
+                if fallback:
+                    self.launch(fallback)
+                    return
+                apt = item.get("apt")
+                if apt:
+                    start_job("apt", apt)
+                    self.status_left = "Ставлю " + apt
+                else:
+                    self.status_left = "Не найдено: " + exe
                 return
-            fallback = item.get("fallback")
-            if fallback:
-                self.launch(fallback)
+            if kind == "flatpak":
+                if shutil.which("flatpak") and _flatpak_installed(item["app"]):
+                    self._spawn(["flatpak", "run", item["app"]])
+                    return
+                fallback = item.get("fallback")
+                if fallback:
+                    self.launch(fallback)
+                return
+            if kind == "dialog":
+                self._open_dialog(item["dialog"])
+        except Exception as exc:
+            self.status_left = "Ошибка: " + str(exc)[:60]
+            self._show_again()
+
+    def _spawn(self, args):
+        child = getattr(self, "_child", None)
+        if child is not None and child.state() != QProcess.ProcessState.NotRunning:
+            child.kill()
+        self.hide()
+        proc = QProcess(self)
+        proc.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedChannels)
+        proc.finished.connect(self._show_again)
+        proc.errorOccurred.connect(lambda *_: self._show_again())
+        self._child = proc
+        proc.start(args[0], args[1:])
+
+    def _show_again(self, *_args):
+        if not self.isVisible():
+            self.showFullScreen()
+        self.raise_()
+        self.activateWindow()
+        self.setFocus()
+
+    def _open_dialog(self, name):
+        if name == "settings":
+            dialog = SettingsDialog(self)
+        elif name == "store":
+            dialog = StoreDialog(self)
+        elif name == "power":
+            dialog = PowerMenu(self)
+        elif name == "account":
+            os.execv(sys.executable, [sys.executable, "/opt/DebTv/shell/xmb.py"])
             return
-        if kind == "dialog":
-            dialog = item["dialog"]
-            if dialog == "settings":
-                SettingsDialog(self).exec()
-            elif dialog == "store":
-                StoreDialog(self).exec()
-            elif dialog == "power":
-                PowerMenu(self).exec()
-            elif dialog == "account":
-                os.execv(sys.executable, [sys.executable, "/opt/DebTv/shell/xmb.py"])
-            elif dialog == "shortcut":
-                self.add_shortcut()
+        elif name == "shortcut":
+            self.add_shortcut()
+            return
+        else:
+            self.status_left = "Нет такого пункта"
+            return
+        dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dialog.raise_()
+        dialog.activateWindow()
+        dialog.exec()
+        self._show_again()
 
     def add_shortcut(self):
         dialog = ShortcutDialog(self)

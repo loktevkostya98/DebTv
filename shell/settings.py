@@ -3,7 +3,7 @@
 
 import subprocess
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton,
     QSlider, QStackedWidget, QVBoxLayout, QWidget,
@@ -22,7 +22,7 @@ class SettingsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Настройки")
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.showFullScreen()
         self.output = ""
         self.ssids = []
@@ -44,6 +44,7 @@ class SettingsDialog(QDialog):
         root.addWidget(self.stack, 1)
         self.menu.setCurrentRow(0)
         self.menu.setFocus()
+        QTimer.singleShot(200, self.scan_wifi)
 
     def network_page(self):
         page = QWidget()
@@ -69,11 +70,16 @@ class SettingsDialog(QDialog):
         self.net_status.setWordWrap(True)
         self.net_status.setObjectName("hint")
         lay.addWidget(self.net_status)
-        self.scan_wifi()
         return page
 
     def scan_wifi(self):
-        subprocess.call(["nmcli", "dev", "wifi", "rescan"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            subprocess.run(
+                ["nmcli", "dev", "wifi", "rescan"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4,
+            )
+        except Exception:
+            pass
         text = run(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list"])
         self.wifi.clear()
         self.ssids = []

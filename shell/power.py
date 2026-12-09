@@ -11,7 +11,7 @@ class PowerMenu(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Питание")
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.showFullScreen()
 
         lay = QVBoxLayout(self)
