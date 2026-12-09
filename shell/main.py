@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-DebTv Shell v1.0 XMB
-Оформление как в PS3 XMB — красивое, с анимациями.
+DebTv Shell v1.1 XMB
+Оформление как в PS3 XMB — красивое, с анимациями и splash.
 Делаем из старых ноутов пиздатую телеку!
 """
 
@@ -12,40 +12,41 @@ import psutil
 from datetime import datetime
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QFrame, QScrollArea
+    QLabel, QFrame
 )
-from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QRect, pyqtProperty
-from PyQt6.QtGui import QFont, QColor, QPalette, QLinearGradient, QBrush
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QFont
 
 from settings import SettingsDialog
 from store import StoreDialog
+from splash import SplashScreen
 
 class GlossyButton(QFrame):
     def __init__(self, text, icon, parent=None):
         super().__init__(parent)
-        self.setFixedSize(160, 100)
+        self.setFixedSize(170, 110)
         self.setStyleSheet("""
             QFrame {
                 background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                    stop:0 #2a2a4a, stop:1 #0a0a1a);
-                border: 2px solid #00aaff;
-                border-radius: 12px;
+                    stop:0 #3a3a6a, stop:0.5 #1a1a3a, stop:1 #0a0a1a);
+                border: 2px solid #0088cc;
+                border-radius: 16px;
             }
             QFrame:hover {
                 border: 3px solid #00ffff;
                 background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                    stop:0 #3a3a6a, stop:1 #1a1a3a);
+                    stop:0 #4a4a8a, stop:1 #1a1a4a);
             }
         """)
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         icon_lbl = QLabel(icon)
-        icon_lbl.setFont(QFont("Arial", 28))
+        icon_lbl.setFont(QFont("Arial", 32))
         icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         text_lbl = QLabel(text)
-        text_lbl.setFont(QFont("Arial", 12, QFont.Weight.Bold))
+        text_lbl.setFont(QFont("Arial", 13, QFont.Weight.Bold))
         text_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        text_lbl.setStyleSheet("color: white;")
+        text_lbl.setStyleSheet("color: #ffffff;")
         layout.addWidget(icon_lbl)
         layout.addWidget(text_lbl)
         self.name = text
@@ -57,55 +58,47 @@ class DebTvXMB(QMainWindow):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
 
-        # Фон как в XMB
         self.setStyleSheet("""
             QMainWindow {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #050510, stop:0.5 #0a0820, stop:1 #100520);
+                    stop:0 #030308, stop:0.4 #080820, stop:1 #120530);
             }
         """)
 
         central = QWidget()
         self.setCentralWidget(central)
         main = QVBoxLayout(central)
-        main.setContentsMargins(40, 40, 40, 40)
+        main.setContentsMargins(50, 30, 50, 50)
 
-        # Верхний бар
-        self.top = QLabel("DebTv  |  " + datetime.now().strftime("%H:%M"))
-        self.top.setFont(QFont("Arial", 20, QFont.Weight.Bold))
+        self.top = QLabel("DebTv XMB")
+        self.top.setFont(QFont("Arial", 22, QFont.Weight.Bold))
         self.top.setStyleSheet("color: #00ffff; background: transparent;")
         main.addWidget(self.top)
 
-        # Категории XMB (горизонтально)
         cat_layout = QHBoxLayout()
-        cat_layout.setSpacing(20)
+        cat_layout.setSpacing(40)
         self.categories = ["Медиа", "Игры", "Система"]
         self.cat_widgets = []
         for cat in self.categories:
             lbl = QLabel(cat)
-            lbl.setFont(QFont("Arial", 18, QFont.Weight.Bold))
-            lbl.setStyleSheet("color: #aaaaaa; padding: 10px;")
+            lbl.setFont(QFont("Arial", 20, QFont.Weight.Bold))
+            lbl.setStyleSheet("color: #888888; padding: 12px;")
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             cat_layout.addWidget(lbl)
             self.cat_widgets.append(lbl)
         main.addLayout(cat_layout)
 
-        # Иконки в текущей категории (анимированные)
         self.icons_layout = QHBoxLayout()
-        self.icons_layout.setSpacing(30)
+        self.icons_layout.setSpacing(25)
         self.icons_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         main.addLayout(self.icons_layout)
 
         self.current_cat = 0
         self.load_category(0)
 
-        # Анимация для иконок
-        self.anim = None
-
-        # Таймер бара
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_bar)
-        self.timer.start(2000)
+        self.timer.start(1500)
         self.update_bar()
 
         main.addStretch()
@@ -116,26 +109,23 @@ class DebTvXMB(QMainWindow):
             bat_str = f"{int(bat.percent)}%" if bat else "AC"
         except:
             bat_str = "--"
-        self.top.setText(f"DebTv XMB  |  {datetime.now().strftime('%H:%M')}  |  🔋 {bat_str}")
+        self.top.setText(f"DebTv XMB   |   {datetime.now().strftime('%H:%M')}   |   🔋 {bat_str}")
 
     def load_category(self, idx):
-        # Очищаем старые иконки
         while self.icons_layout.count():
             item = self.icons_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
 
-        # Подсвечиваем категорию
         for i, w in enumerate(self.cat_widgets):
             if i == idx:
-                w.setStyleSheet("color: #00ffff; padding: 10px; font-weight: bold; border-bottom: 3px solid #00ffff;")
+                w.setStyleSheet("color: #00ffff; padding: 12px; font-weight: bold; border-bottom: 4px solid #00ffff;")
             else:
-                w.setStyleSheet("color: #aaaaaa; padding: 10px;")
+                w.setStyleSheet("color: #888888; padding: 12px;")
 
-        # Иконки по категориям
         apps = {
             0: [("YouTube", "▶️"), ("Яндекс Музыка", "🎵"), ("Spotify", "💿"), ("Кинопоиск", "🎬"), ("IPTV", "📺")],
-            1: [("Эмуляторы", "🎮"), ("Игры", "🎮")],
+            1: [("Эмуляторы", "🎮"), ("Ретро", "🎮")],
             2: [("Настройки", "⚙️"), ("Файлы", "📁"), ("Терминал", "💻"), ("Магазин", "🛒")]
         }
 
@@ -143,9 +133,6 @@ class DebTvXMB(QMainWindow):
             btn = GlossyButton(name, icon)
             btn.mousePressEvent = lambda e, n=name: self.launch(n)
             self.icons_layout.addWidget(btn)
-
-        # Простая анимация появления (сдвиг слева)
-        # В реальном XMB было бы больше слайдов, но это уже красиво
 
     def launch(self, name):
         if name == "YouTube":
@@ -158,7 +145,7 @@ class DebTvXMB(QMainWindow):
             subprocess.Popen(["chromium", "--kiosk", "--app=https://www.kinopoisk.ru"])
         elif name == "IPTV":
             subprocess.Popen(["mpv", "--fullscreen", "--playlist=/opt/DebTv/configs/iptv.m3u"])
-        elif name == "Эмуляторы":
+        elif name == "Эмуляторы" or name == "Ретро":
             subprocess.Popen(["retroarch"])
         elif name == "Настройки":
             SettingsDialog(self).exec()
@@ -186,5 +173,9 @@ class DebTvXMB(QMainWindow):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    shell = DebTvXMB()
+    # Splash сначала
+    splash = SplashScreen()
+    splash.show()
+    app.processEvents()
+    QTimer.singleShot(2500, lambda: (splash.close(), DebTvXMB().show()))
     sys.exit(app.exec())
