@@ -7,7 +7,9 @@ set -e
 echo "🎮 Настраиваем геймпады..."
 
 # Пакеты
-apt install -y xboxdrv joycond bluez bluez-tools python3-evdev || true
+for pkg in xboxdrv bluez bluez-tools python3-evdev; do
+  apt-get install -y "$pkg" || true
+done
 
 # Для Xbox 360
 echo "options xboxdrv silent=1" > /etc/modprobe.d/xboxdrv.conf || true

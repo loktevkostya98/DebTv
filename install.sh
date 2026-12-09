@@ -7,14 +7,22 @@ echo "DebTv: ставим систему"
 export DEBIAN_FRONTEND=noninteractive
 
 enable_debian_components() {
-  if [[ -f /etc/apt/sources.list.d/debian.sources ]]; then
-    sed -i -E 's/^Components:.*/Components: main contrib non-free non-free-firmware/' \
-      /etc/apt/sources.list.d/debian.sources || true
-  fi
-  if [[ -f /etc/apt/sources.list ]]; then
-    sed -i -E 's/ (trixie|trixie-updates|trixie-security) main$/ \1 main contrib non-free non-free-firmware/' \
-      /etc/apt/sources.list || true
-  fi
+  local f
+  shopt -s nullglob
+  for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+    [[ -f "$f" ]] || continue
+    awk '
+      function ensure(line) {
+        if (line !~ /(^| )contrib($| )/) line = line " contrib"
+        if (line !~ /(^| )non-free($| )/) line = line " non-free"
+        if (line !~ /non-free-firmware/) line = line " non-free-firmware"
+        return line
+      }
+      /^Components:/ { print ensure($0); next }
+      $1 == "deb" { print ensure($0); next }
+      { print }
+    ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  done
 }
 
 enable_debian_components
@@ -30,10 +38,10 @@ apt-get install -y \
   mesa-utils \
   firmware-atheros firmware-misc-nonfree \
   unclutter xdotool wmctrl \
-  retroarch libretro-core-info libretro-snes9x \
+  retroarch libretro-core-info \
   chromium mpv vlc kodi celluloid firefox-esr \
   flatpak \
-  joystick joycond xboxdrv \
+  joystick xboxdrv \
   udev plymouth plymouth-themes \
   build-essential python3-dev \
   pcmanfm xterm fonts-dejavu \
@@ -41,7 +49,9 @@ apt-get install -y \
   cron sudo
 
 apt-get install -y strawberry smplayer audacious || true
-apt-get install -y libretro-nestopia libretro-genesisplusgx libretro-gambatte libretro-mgba libretro-pcsx-rearmed || true
+for pkg in libretro-snes9x libretro-nestopia libretro-genesisplusgx libretro-gambatte libretro-mgba libretro-pcsx-rearmed; do
+  apt-get install -y "$pkg" || echo "Нет пакета $pkg, идём дальше"
+done
 
 if ! id -u debtv >/dev/null 2>&1; then
   useradd -m -s /bin/bash -G video,audio,input,netdev,bluetooth,sudo debtv
