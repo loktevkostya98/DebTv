@@ -14,16 +14,17 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow,
-    QVBoxLayout, QWidget,
+    QScrollArea, QVBoxLayout, QWidget,
 )
 
 sys.path.insert(0, "/opt/DebTv/clients")
 sys.path.insert(0, "/opt/DebTv/shell")
 
 from accounts import pick_profile  # noqa: E402
-from catalog import CATEGORIES  # noqa: E402
 from power import PowerMenu  # noqa: E402
 from settings import SettingsDialog  # noqa: E402
+from shortcut_dialog import ShortcutDialog  # noqa: E402
+from shortcuts import build_categories, delete as delete_shortcut  # noqa: E402
 from splash import SplashScreen  # noqa: E402
 from store import StoreDialog  # noqa: E402
 from theme import boot  # noqa: E402
@@ -136,6 +137,7 @@ class DebTvXMB(QMainWindow):
         self.buttons = []
         self.pad = PadReader()
         self._pad_until = 0.0
+        self.categories = build_categories()
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -151,7 +153,7 @@ class DebTvXMB(QMainWindow):
         self.cat_row = QHBoxLayout()
         self.cat_row.setSpacing(18)
         self.cat_labels = []
-        for cat in CATEGORIES:
+        for cat in self.categories:
             lbl = QLabel(cat["title"])
             lbl.setFont(QFont("Arial", 20, QFont.Weight.Bold))
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -159,11 +161,16 @@ class DebTvXMB(QMainWindow):
             self.cat_labels.append(lbl)
         self.root.addLayout(self.cat_row)
 
-        self.items_col = QVBoxLayout()
+        self.items_host = QWidget()
+        self.items_host.setStyleSheet("background: transparent;")
+        self.items_col = QVBoxLayout(self.items_host)
         self.items_col.setSpacing(8)
         self.items_col.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.root.addLayout(self.items_col)
-        self.root.addStretch()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(self.items_host)
+        self.root.addWidget(scroll, 1)
 
         self.show_category(0)
         timer = QTimer(self)
@@ -186,7 +193,7 @@ class DebTvXMB(QMainWindow):
         )
 
     def show_category(self, index):
-        self.cat_index = index % len(CATEGORIES)
+        self.cat_index = index % len(self.categories)
         for i, lbl in enumerate(self.cat_labels):
             if i == self.cat_index:
                 lbl.setStyleSheet("color:#00ffff; border-bottom:4px solid #00ffff; padding:6px;")
@@ -197,10 +204,11 @@ class DebTvXMB(QMainWindow):
             if item.widget():
                 item.widget().deleteLater()
         self.buttons = []
-        for entry in CATEGORIES[self.cat_index]["items"]:
+        for entry in self.categories[self.cat_index]["items"]:
             btn = ItemButton(entry, self.launch)
             self.items_col.addWidget(btn)
             self.buttons.append(btn)
+        self.items_col.addStretch()
         if self.buttons:
             self.buttons[0].setFocus()
 
@@ -290,6 +298,32 @@ class DebTvXMB(QMainWindow):
                 PowerMenu(self).exec()
             elif dialog == "account":
                 os.execv(sys.executable, [sys.executable, "/opt/DebTv/shell/xmb.py"])
+            elif dialog == "shortcut":
+                self.add_shortcut()
+
+    def add_shortcut(self):
+        dialog = ShortcutDialog(self)
+        if not dialog.exec():
+            return
+        from shortcuts import add as add_shortcut
+        created = add_shortcut(dialog.result["name"], dialog.result["url"], dialog.result["category"])
+        self.categories = build_categories()
+        for index, cat in enumerate(self.categories):
+            if cat["id"] == created["category"]:
+                self.show_category(index)
+                return
+        self.show_category(self.cat_index)
+
+    def delete_focused_shortcut(self):
+        focused = self.focusWidget()
+        if not isinstance(focused, ItemButton):
+            return
+        sid = focused.item.get("shortcut_id")
+        if not sid:
+            return
+        delete_shortcut(sid)
+        self.categories = build_categories()
+        self.show_category(self.cat_index)
 
     def handle_nav(self, event):
         key = event.key()
@@ -310,9 +344,12 @@ class DebTvXMB(QMainWindow):
             return
         if key in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
             event.accept()
+            return
+        if key == Qt.Key.Key_Delete:
+            self.delete_focused_shortcut()
 
     def keyPressEvent(self, event):
-        if event.key() in NAV_KEYS or event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+        if event.key() in NAV_KEYS or event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Delete):
             self.handle_nav(event)
             return
         super().keyPressEvent(event)

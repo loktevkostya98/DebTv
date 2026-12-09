@@ -79,6 +79,14 @@ QSlider::handle:horizontal {
     background: #00ffff;
     border-radius: 9px;
 }
+QPlainTextEdit, QTextEdit {
+    background: #10182a;
+    color: #ffffff;
+    border: 2px solid #1d4e89;
+    border-radius: 12px;
+    padding: 8px;
+}
+QScrollArea { background: transparent; border: none; }
 """
 
 

@@ -41,6 +41,7 @@ apt-get install -y \
   cron sudo
 
 apt-get install -y strawberry smplayer audacious || true
+apt-get install -y libretro-nestopia libretro-genesisplusgx libretro-gambatte libretro-mgba libretro-pcsx-rearmed || true
 
 if ! id -u debtv >/dev/null 2>&1; then
   useradd -m -s /bin/bash -G video,audio,input,netdev,bluetooth,sudo debtv
@@ -48,7 +49,11 @@ if ! id -u debtv >/dev/null 2>&1; then
 fi
 usermod -aG video,audio,input,netdev,bluetooth,sudo debtv || true
 install -d -m 755 /home/debtv/ROMs
+for system in nes snes megadrive gb gba psx; do
+  install -d -o debtv -g debtv "/home/debtv/ROMs/${system}"
+done
 chown debtv:debtv /home/debtv/ROMs
+echo "Коммерческие образы не скачиваются. Свои файлы клади в /home/debtv/ROMs/<система>."
 
 cat > /etc/sudoers.d/debtv << 'EOF'
 debtv ALL=(ALL) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt, /usr/bin/systemctl, /usr/bin/poweroff, /usr/bin/reboot, /usr/bin/flatpak
@@ -99,7 +104,8 @@ chown -R debtv:debtv /opt/DebTv
 
 python3 -m venv /opt/DebTv/venv
 /opt/DebTv/venv/bin/pip install --upgrade pip
-/opt/DebTv/venv/bin/pip install PyQt6 requests psutil
+/opt/DebTv/venv/bin/pip install PyQt6 requests psutil PyQt6-WebEngine || \
+  /opt/DebTv/venv/bin/pip install PyQt6 requests psutil
 
 sudo -u debtv mkdir -p /home/debtv/.config/debtv
 if [[ ! -f /home/debtv/.config/debtv/iptv.m3u ]]; then

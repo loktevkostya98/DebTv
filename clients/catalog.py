@@ -42,14 +42,16 @@ CATEGORIES = [
         "id": "games",
         "title": "Игры",
         "items": [
+            {"name": "Коллекция", "icon": "XMB", "kind": "py", "path": "/opt/DebTv/shell/games.py"},
             {"name": "RetroArch", "icon": "RA", "kind": "bin", "cmd": ["retroarch"], "apt": "retroarch"},
-            {"name": "Ромы", "icon": "ROM", "kind": "bin", "cmd": ["pcmanfm", "/home/debtv/ROMs"], "apt": "pcmanfm"},
         ],
     },
     {
         "id": "system",
         "title": "Система",
         "items": [
+            {"name": "Браузер", "icon": "WEB", "kind": "py", "path": "/opt/DebTv/clients/browser.py"},
+            {"name": "Ярлык", "icon": "URL", "kind": "dialog", "dialog": "shortcut"},
             {"name": "Настройки", "icon": "SET", "kind": "dialog", "dialog": "settings"},
             {"name": "Магазин", "icon": "STR", "kind": "dialog", "dialog": "store"},
             {"name": "Файлы", "icon": "FS", "kind": "bin", "cmd": ["pcmanfm"], "apt": "pcmanfm"},
