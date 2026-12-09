@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-DebTv Shell v1.1 XMB
-Оформление как в PS3 XMB — красивое, с анимациями и splash.
+DebTv Shell v1.2 Final XMB
+Итоговый вариант. Оформление как в PS3 XMB.
 Делаем из старых ноутов пиздатую телеку!
 """
 
@@ -20,6 +20,7 @@ from PyQt6.QtGui import QFont
 from settings import SettingsDialog
 from store import StoreDialog
 from splash import SplashScreen
+from power import PowerMenu
 
 class GlossyButton(QFrame):
     def __init__(self, text, icon, parent=None):
@@ -109,7 +110,7 @@ class DebTvXMB(QMainWindow):
             bat_str = f"{int(bat.percent)}%" if bat else "AC"
         except:
             bat_str = "--"
-        self.top.setText(f"DebTv XMB   |   {datetime.now().strftime('%H:%M')}   |   🔋 {bat_str}")
+        self.top.setText(f"DebTv XMB   |   {datetime.now().strftime('%H:%M')}   |   🔋 {bat_str}   |   F12 — питание")
 
     def load_category(self, idx):
         while self.icons_layout.count():
@@ -126,7 +127,7 @@ class DebTvXMB(QMainWindow):
         apps = {
             0: [("YouTube", "▶️"), ("Яндекс Музыка", "🎵"), ("Spotify", "💿"), ("Кинопоиск", "🎬"), ("IPTV", "📺")],
             1: [("Эмуляторы", "🎮"), ("Ретро", "🎮")],
-            2: [("Настройки", "⚙️"), ("Файлы", "📁"), ("Терминал", "💻"), ("Магазин", "🛒")]
+            2: [("Настройки", "⚙️"), ("Файлы", "📁"), ("Терминал", "💻"), ("Магазин", "🛒"), ("Питание", "⏻")]
         }
 
         for name, icon in apps.get(idx, []):
@@ -155,6 +156,8 @@ class DebTvXMB(QMainWindow):
             subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "#00ff00"])
         elif name == "Магазин":
             StoreDialog(self).exec()
+        elif name == "Питание":
+            PowerMenu(self).exec()
 
     def keyPressEvent(self, event):
         key = event.key()
@@ -164,6 +167,8 @@ class DebTvXMB(QMainWindow):
         elif key == Qt.Key.Key_Right:
             self.current_cat = (self.current_cat + 1) % len(self.categories)
             self.load_category(self.current_cat)
+        elif key == Qt.Key.Key_F12:
+            PowerMenu(self).exec()
         elif key in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
             event.accept()
             return
@@ -173,7 +178,6 @@ class DebTvXMB(QMainWindow):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    # Splash сначала
     splash = SplashScreen()
     splash.show()
     app.processEvents()
