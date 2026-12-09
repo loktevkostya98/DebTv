@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""DebTv Онлайн ТВ. Читает M3U пользователя и играет канал в mpv."""
+"""Онлайн ТВ. Поток m3u8 открывается в mpv, страница канала — в браузере."""
 
 import os
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -13,10 +15,11 @@ from PyQt6.QtWidgets import (
 )
 
 from theme import boot
+from web import open_web
 
 PLAYLISTS = [
-    Path.home() / ".config" / "debtv" / "iptv.m3u",
     Path("/opt/DebTv/configs/iptv.m3u"),
+    Path.home() / ".config" / "debtv" / "iptv.m3u",
 ]
 
 
@@ -26,23 +29,29 @@ def load_channels():
     for path in PLAYLISTS:
         if not path.exists():
             continue
-        name = None
+        name = "Канал"
+        group = "Свои"
         for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
             line = raw.strip()
             if not line or line.startswith("#EXTM3U"):
                 continue
             if line.startswith("#EXTINF"):
+                found = re.search(r'group-title="([^"]*)"', line)
+                group = found.group(1) if found else "Свои"
                 name = line.split(",", 1)[-1].strip() or "Канал"
                 continue
             if line.startswith("#"):
                 continue
-            title = name or line
-            name = None
             if line in seen:
                 continue
             seen.add(line)
-            channels.append((title, line))
+            channels.append({"name": name, "url": line, "group": group})
     return channels
+
+
+def is_stream(url):
+    low = url.lower()
+    return low.endswith(".m3u8") or low.endswith(".m3u") or low.endswith(".ts") or "m3u8" in low
 
 
 class IptvClient(QMainWindow):
@@ -51,57 +60,103 @@ class IptvClient(QMainWindow):
         self.setWindowTitle("Онлайн ТВ")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.showFullScreen()
-        self.channels = load_channels()
+        self.all_channels = load_channels()
+        self.groups = []
+        for channel in self.all_channels:
+            if channel["group"] not in self.groups:
+                self.groups.append(channel["group"])
+        if not self.groups:
+            self.groups = ["Свои"]
+        self.group_index = 0
+        self.visible = []
 
         root = QWidget()
         self.setCentralWidget(root)
         lay = QVBoxLayout(root)
-
         title = QLabel("Онлайн ТВ")
         title.setObjectName("accent")
         lay.addWidget(title)
-
-        hint = QLabel("Свой плейлист: ~/.config/debtv/iptv.m3u  |  Enter — смотреть")
-        hint.setObjectName("hint")
-        lay.addWidget(hint)
-
+        self.group_label = QLabel("")
+        self.group_label.setObjectName("accent")
+        lay.addWidget(self.group_label)
         self.list = QListWidget()
-        for name, _url in self.channels:
-            self.list.addItem(name)
-        if not self.channels:
-            self.list.addItem("Плейлист пуст — вставь ссылку ниже или допиши iptv.m3u")
-        self.list.itemDoubleClicked.connect(self.play_selected)
+        self.list.itemActivated.connect(lambda _item: self.play_selected())
         lay.addWidget(self.list)
-
         row = QHBoxLayout()
         self.url = QLineEdit()
-        self.url.setPlaceholderText("https://...m3u8")
+        self.url.setPlaceholderText("Своя ссылка: поток m3u8 или страница канала")
         row.addWidget(self.url)
-        add = QPushButton("Смотреть ссылку")
-        add.clicked.connect(self.play_url)
+        add = QPushButton("Открыть")
+        add.clicked.connect(self.play_typed)
         row.addWidget(add)
-        play = QPushButton("Смотреть канал")
-        play.clicked.connect(self.play_selected)
-        row.addWidget(play)
         lay.addLayout(row)
+        self.status = QLabel("Влево и вправо — раздел. Enter — смотреть.")
+        self.status.setObjectName("hint")
+        lay.addWidget(self.status)
+        self.show_group()
+        self.list.setFocus()
+
+    def show_group(self):
+        group = self.groups[self.group_index]
+        self.group_label.setText(group)
+        self.visible = [channel for channel in self.all_channels if channel["group"] == group]
+        self.list.clear()
+        for channel in self.visible:
+            mark = "эфир" if is_stream(channel["url"]) else "сайт"
+            self.list.addItem(f"{channel['name']}   —   {mark}")
+        if self.visible:
+            self.list.setCurrentRow(0)
+        else:
+            self.list.addItem("В этом разделе пусто")
 
     def play_selected(self):
-        idx = self.list.currentRow()
-        if not (0 <= idx < len(self.channels)):
+        row = self.list.currentRow()
+        if not (0 <= row < len(self.visible)):
             return
-        _name, url = self.channels[idx]
-        subprocess.Popen(["mpv", "--fullscreen", "--force-window=yes", url])
+        self.open_channel(self.visible[row]["url"])
 
-    def play_url(self):
+    def play_typed(self):
         url = self.url.text().strip()
         if url:
-            subprocess.Popen(["mpv", "--fullscreen", "--force-window=yes", url])
+            self.open_channel(url)
+
+    def open_channel(self, url):
+        if not is_stream(url):
+            self.status.setText("Открываю страницу канала")
+            try:
+                open_web(url)
+            except Exception as exc:
+                self.status.setText(str(exc))
+            return
+        mpv = shutil.which("mpv")
+        if not mpv:
+            self.status.setText("mpv не установлен")
+            return
+        self.status.setText("Запускаю поток")
+        subprocess.Popen([
+            mpv, "--fullscreen", "--force-window=yes", "--no-terminal",
+            "--ytdl=no", "--cache=yes", "--user-agent=Mozilla/5.0", url,
+        ])
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
             self.close()
             return
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not self.url.hasFocus():
+        if self.url.hasFocus():
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.play_typed()
+                return
+            super().keyPressEvent(event)
+            return
+        if event.key() == Qt.Key.Key_Left:
+            self.group_index = (self.group_index - 1) % len(self.groups)
+            self.show_group()
+            return
+        if event.key() == Qt.Key.Key_Right:
+            self.group_index = (self.group_index + 1) % len(self.groups)
+            self.show_group()
+            return
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.play_selected()
             return
         super().keyPressEvent(event)

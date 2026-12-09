@@ -1,4 +1,35 @@
 #EXTM3U
-#EXTINF:-1,DebTv Demo Channel
+#EXTINF:-1 group-title="Новости",France 24 English
+https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_5000.m3u8
+#EXTINF:-1 group-title="Новости",France 24 Français
+https://live.france24.com/hls/live/2037179-b/F24_FR_HI_HLS/master_5000.m3u8
+#EXTINF:-1 group-title="Новости",France 24 Arabic
+https://live.france24.com/hls/live/2037222-b/F24_AR_HI_HLS/master_5000.m3u8
+#EXTINF:-1 group-title="Новости",DW English
+https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8
+#EXTINF:-1 group-title="Новости",DW Arabic
+https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8
+#EXTINF:-1 group-title="Новости",DW Español
+https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/master.m3u8
+#EXTINF:-1 group-title="Новости",Al Jazeera English
+https://live-hls-web-aje-fa.thehlive.com/AJE/index.m3u8
+#EXTINF:-1 group-title="Новости",Bloomberg
+https://bloomberg.com/media-manifest/streams/eu.m3u8
+#EXTINF:-1 group-title="Наука",NASA TV
+https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8
+#EXTINF:-1 group-title="Спорт",Red Bull TV
+https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8
+#EXTINF:-1 group-title="Эфир",Первый канал
+https://www.1tv.ru/live
+#EXTINF:-1 group-title="Эфир",НТВ
+https://www.ntv.ru/air/
+#EXTINF:-1 group-title="Эфир",ВГТРК
+https://vgtrk.ru
+#EXTINF:-1 group-title="Эфир",Матч ТВ
+https://matchtv.ru/live
+#EXTINF:-1 group-title="Эфир",UzReport
+https://uzreport.news/live
+#EXTINF:-1 group-title="Эфир",MTRK
+https://www.mtrk.uz/
+#EXTINF:-1 group-title="Проверка",Тестовый поток
 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
-# Добавляй свои каналы сюда
