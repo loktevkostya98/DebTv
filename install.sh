@@ -1,79 +1,75 @@
 #!/bin/bash
-# DebTv Installer v0.2 - Делаем из старого ноута пиздатую ТВ-приставку
-# Запускать от root или с sudo на свежем Debian 13 (bare, без DE)
+# DebTv Installer v0.4 - Делаем из старого ноута пиздатую ТВ-приставку
+# Системно, без заглушек. Запускать от root на голом Debian 13.
 
 set -e
 
-echo "📺 DebTv Installer запущен! Делаем красоту..."
+echo "📺 DebTv Installer v0.4 запущен! Делаем системно..."
 
-# Обновление системы
 apt update && apt upgrade -y
 
-# Базовые пакеты для ТВ-бокса
 apt install -y \
-  xorg \
-  openbox \
-  lightdm \
+  xorg openbox lightdm \
   python3 python3-pip python3-venv \
   git curl wget \
   network-manager network-manager-gnome \
   bluez bluez-tools \
   pulseaudio pavucontrol \
   mesa-utils \
-  firmware-atheros \
-  firmware-misc-nonfree \
+  firmware-atheros firmware-misc-nonfree \
   unclutter xdotool wmctrl \
   retroarch libretro-core-info \
-  chromium \
-  mpv vlc \
-  firefox-esr \
+  chromium mpv vlc firefox-esr \
   flatpak \
   joystick joycond xboxdrv \
-  udev \
-  plymouth \
+  udev plymouth \
   build-essential python3-dev \
-  pcmanfm \
-  xterm \
-  fonts-dejavu
+  pcmanfm xterm fonts-dejavu \
+  yt-dlp ffmpeg
 
-# Для геймпадов
-apt install -y antimicrox || true
+# Пользователь системный
+if ! id -u debtv >/dev/null 2>&1; then
+  useradd -m -s /bin/bash -G video,audio,input,netdev,bluetooth debtv
+  echo "debtv:debtv" | chpasswd
+fi
 
-# Клонируем репо
-echo "📂 Клонируем DebTv..."
+# Клонируем
 cd /opt
 rm -rf DebTv
 git clone https://github.com/loktevkostya98/DebTv.git
-cd DebTv
-chown -R ${SUDO_USER:-root}:${SUDO_USER:-root} /opt/DebTv || true
+chown -R debtv:debtv /opt/DebTv
 
-# Создаём venv для оболочки
+# venv
 python3 -m venv /opt/DebTv/venv
 /opt/DebTv/venv/bin/pip install --upgrade pip
 /opt/DebTv/venv/bin/pip install PyQt6 requests psutil
 
-# Автостарт оболочки
+# Openbox autostart
 mkdir -p /etc/xdg/openbox
 cat > /etc/xdg/openbox/autostart << 'EOF'
-# DebTv autostart
 unclutter -idle 2 &
 /opt/DebTv/venv/bin/python /opt/DebTv/shell/main.py &
 EOF
 
-# Настройки для железа Acer B113
-echo "⚙️ Настраиваем под железо..."
-# Включаем сервисы
+# Systemd сервис (опционально, основной запуск через lightdm/openbox)
+cp /opt/DebTv/configs/debtv.service /etc/systemd/system/
+systemctl daemon-reload
+# systemctl enable debtv.service  # раскомментируй если хочешь чистый systemd
+
+# Сервисы
 systemctl enable NetworkManager bluetooth
 systemctl start NetworkManager bluetooth || true
 
 # Геймпады
-if [ -f /opt/DebTv/scripts/setup_gamepads.sh ]; then
-  bash /opt/DebTv/scripts/setup_gamepads.sh || true
-fi
+bash /opt/DebTv/scripts/setup_gamepads.sh || true
 
-echo "✅ Установка готова!"
-echo "Перезагрузи — оболочка стартует автоматически."
+# Права на дисплей
+usermod -aG video,audio,input debtv || true
+
+echo "✅ Установка завершена системно!"
+echo "Пользователь: debtv / debtv"
+echo "Перезагрузи — оболочка стартует."
 echo "Репо: https://github.com/loktevkostya98/DebTv"
 echo "Делаем пиздато! 🔥"
 
-chmod +x /opt/DebTv/install.sh /opt/DebTv/scripts/*.sh 2>/dev/null || true
+chmod +x /opt/DebTv/install.sh /opt/DebTv/scripts/*.sh /opt/DebTv/clients/*.py 2>/dev/null || true
