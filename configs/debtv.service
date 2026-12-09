@@ -1,0 +1,16 @@
+[Unit]
+Description=DebTv Shell - кастомная ТВ-оболочка
+After=graphical.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=debtv
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/debtv/.Xauthority
+ExecStart=/opt/DebTv/venv/bin/python /opt/DebTv/shell/main.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target
