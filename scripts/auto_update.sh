@@ -1,20 +1,22 @@
 #!/bin/bash
 # DebTv auto-update — фоновое обновление неиспользуемых приложений
-# Запускать по cron или systemd timer
+# systemd timer или cron
 
 set -e
 
-echo "🔄 Проверяем обновления..."
+echo "🔄 DebTv: проверка обновлений..."
 
 apt update -qq
 
-# Обновляем только если нет активных пользователей на графике (простая проверка)
-if ! who | grep -q debtv; then
+# Проверяем, есть ли активные графические сессии
+if pgrep -u debtv -f "main.py|chromium|mpv|retroarch" >/dev/null; then
+  echo "Активные приложения — пропускаем обновление"
+else
   apt upgrade -y
   echo "Система обновлена в фоне"
-else
-  echo "Пользователь активен — пропускаем обновление"
 fi
 
-# Обновление репо оболочки
+# Обновляем саму оболочку
 cd /opt/DebTv && git pull || true
+
+echo "✅ Автообновление завершено"
