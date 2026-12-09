@@ -4,7 +4,6 @@
 import subprocess
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QDialog, QLabel, QPushButton, QVBoxLayout
 
 
@@ -14,15 +13,13 @@ class PowerMenu(QDialog):
         self.setWindowTitle("Питание")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
-        self.setStyleSheet("background: rgba(5, 5, 20, 240); color: white;")
 
         lay = QVBoxLayout(self)
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.setSpacing(25)
 
         title = QLabel("Питание")
-        title.setFont(QFont("Arial", 40, QFont.Weight.Bold))
-        title.setStyleSheet("color: #00ffff;")
+        title.setObjectName("accent")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(title)
 
@@ -36,11 +33,6 @@ class PowerMenu(QDialog):
         for text, cmd in buttons:
             btn = QPushButton(text)
             btn.setFixedSize(420, 90)
-            btn.setFont(QFont("Arial", 22, QFont.Weight.Bold))
-            btn.setStyleSheet(
-                "QPushButton {background:#1a1a40; border:3px solid #00aaff; border-radius:14px; color:white;}"
-                "QPushButton:hover, QPushButton:focus {background:#00ffff; color:black; border:3px solid white;}"
-            )
             if cmd:
                 btn.clicked.connect(lambda _=False, cmd=cmd: subprocess.Popen(cmd))
             else:

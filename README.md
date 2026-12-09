@@ -18,11 +18,13 @@ curl -sSL https://raw.githubusercontent.com/loktevkostya98/DebTv/main/install.sh
 
 - Фильмы: Кинопоиск, Netflix, Иви, Okko, свой YouTube (yt-dlp + mpv), Kodi, VLC
 - Музыка: Яндекс Музыка, свой YouTube Music, Spotify, VK Музыка, радио
-- ТВ: онлайн-ТВ из своего M3U, IPTVnator, mpv, Celluloid
+- ТВ: онлайн-ТВ из своего M3U, IPTVnator, mpv, Celluloid, Mover.uz
 - Игры: RetroArch и папка `~/ROMs`
 - Система: настройки, магазин, файлы, терминал, смена аккаунта, питание
 
-Kinogo нет. Это пиратский сайт, клиент под него не ставится.
+Kinogo, YummyAnime и Animevost нет. Это пиратские каталоги, клиенты под них не ставятся.
+
+Терминал в тех же цветах, что оболочка: тёмный фон, бирюзовый курсор и приглашение `debtv`.
 
 ## Аккаунты
 

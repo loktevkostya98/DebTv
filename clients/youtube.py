@@ -6,12 +6,13 @@ DebTv YouTube Client - свой клиент.
 
 import sys
 import subprocess
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QLineEdit,
     QListWidget, QPushButton, QLabel, QHBoxLayout
 )
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+
+from theme import boot
 
 class YouTubeClient(QMainWindow):
     def __init__(self):
@@ -19,26 +20,22 @@ class YouTubeClient(QMainWindow):
         self.setWindowTitle("DebTv YouTube")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.showFullScreen()
-        self.setStyleSheet("background: #0a0a1a; color: white;")
 
         central = QWidget()
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
 
         title = QLabel("DebTv YouTube")
-        title.setFont(QFont("Arial", 32, QFont.Weight.Bold))
-        title.setStyleSheet("color: #ff0000;")
+        title.setObjectName("accent")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
 
         self.search = QLineEdit()
         self.search.setPlaceholderText("Поиск видео...")
-        self.search.setFont(QFont("Arial", 20))
         self.search.returnPressed.connect(self.do_search)
         layout.addWidget(self.search)
 
         self.results = QListWidget()
-        self.results.setFont(QFont("Arial", 16))
         self.results.itemDoubleClicked.connect(self.play_selected)
         layout.addWidget(self.results)
 
@@ -85,5 +82,6 @@ class YouTubeClient(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    boot(app)
     win = YouTubeClient()
     sys.exit(app.exec())

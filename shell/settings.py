@@ -17,29 +17,13 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("DebTv Настройки")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
-        self.setStyleSheet("background: #0a0a1a; color: white;")
 
         layout = QHBoxLayout(self)
 
         # Левое меню
         self.menu = QListWidget()
         self.menu.setFixedWidth(280)
-        self.menu.setFont(QFont("Arial", 18))
-        self.menu.setStyleSheet("""
-            QListWidget {
-                background: #1a1a2e;
-                border-right: 2px solid #00ffff;
-            }
-            QListWidget::item {
-                padding: 15px;
-                border-bottom: 1px solid #333;
-            }
-            QListWidget::item:selected {
-                background: #00ffff;
-                color: black;
-            }
-        """)
-        items = ["🌐 Сеть", "📺 Изображение", "🔊 Звук", "🎮 Геймпады", "🔄 Обновления", "⚙️ Система"]
+        items = ["Сеть", "Изображение", "Звук", "Геймпады", "Обновления", "Система"]
         self.menu.addItems(items)
         self.menu.currentRowChanged.connect(self.change_page)
 

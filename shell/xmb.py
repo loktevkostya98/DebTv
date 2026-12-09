@@ -26,6 +26,7 @@ from power import PowerMenu  # noqa: E402
 from settings import SettingsDialog  # noqa: E402
 from splash import SplashScreen  # noqa: E402
 from store import StoreDialog  # noqa: E402
+from theme import boot  # noqa: E402
 from web import open_web  # noqa: E402
 
 NAV_KEYS = {
@@ -131,9 +132,6 @@ class DebTvXMB(QMainWindow):
         self.setWindowTitle("DebTv")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
-        self.setStyleSheet(
-            "QMainWindow {background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #05060f, stop:1 #140821);}"
-        )
         self.cat_index = 0
         self.buttons = []
         self.pad = PadReader()
@@ -269,7 +267,7 @@ class DebTvXMB(QMainWindow):
             apt = item.get("apt")
             if apt:
                 subprocess.Popen([
-                    "xterm", "-fa", "DejaVu Sans Mono", "-fs", "16",
+                    "bash", "/opt/DebTv/scripts/terminal.sh",
                     "-e", "bash", "-lc",
                     f"sudo -n apt-get install -y {apt}; echo; read -p 'Enter' x",
                 ])
@@ -332,7 +330,7 @@ def _flatpak_installed(app_id):
 
 def main():
     app = QApplication(sys.argv)
-    app.setStyle("Fusion")
+    boot(app)
     splash = SplashScreen()
     splash.show()
     app.processEvents()

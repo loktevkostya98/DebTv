@@ -5,11 +5,12 @@ import subprocess
 import sys
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QMainWindow, QPushButton, QVBoxLayout, QWidget,
 )
+
+from theme import boot
 
 
 class YouTubeMusic(QMainWindow):
@@ -18,7 +19,6 @@ class YouTubeMusic(QMainWindow):
         self.setWindowTitle("DebTv YouTube Music")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.showFullScreen()
-        self.setStyleSheet("background:#070711; color:white;")
         self.tracks = []
 
         root = QWidget()
@@ -26,19 +26,16 @@ class YouTubeMusic(QMainWindow):
         lay = QVBoxLayout(root)
 
         title = QLabel("YouTube Music")
-        title.setFont(QFont("Arial", 32, QFont.Weight.Bold))
-        title.setStyleSheet("color:#ff3355;")
+        title.setObjectName("accent")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(title)
 
         self.search = QLineEdit()
         self.search.setPlaceholderText("Трек, альбом, исполнитель")
-        self.search.setFont(QFont("Arial", 20))
         self.search.returnPressed.connect(self.do_search)
         lay.addWidget(self.search)
 
         self.results = QListWidget()
-        self.results.setFont(QFont("Arial", 18))
         self.results.itemDoubleClicked.connect(self.play_selected)
         lay.addWidget(self.results)
 
@@ -87,5 +84,6 @@ class YouTubeMusic(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    boot(app)
     win = YouTubeMusic()
     sys.exit(app.exec())

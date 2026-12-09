@@ -42,14 +42,12 @@ class StoreDialog(QDialog):
         self.setWindowTitle("Магазин DebTv")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
-        self.setStyleSheet("background:#070712; color:white;")
         self.cat = CATS[0]
         self.visible = []
 
         root = QVBoxLayout(self)
         title = QLabel("Магазин  ·  Debian, Spotify, Chrome, Flathub")
-        title.setFont(QFont("Arial", 28, QFont.Weight.Bold))
-        title.setStyleSheet("color:#cc88ff;")
+        title.setObjectName("accent")
         root.addWidget(title)
 
         switch = QHBoxLayout()
@@ -82,7 +80,9 @@ class StoreDialog(QDialog):
         for btn in self.cat_buttons:
             active = btn.text() == cat
             btn.setStyleSheet(
-                "background:#cc88ff; color:black;" if active else "background:#1a1a2e; color:white;"
+                "background:#00ffff; color:#05060f; border:none; border-radius:12px; font-weight:700;"
+                if active else
+                "background:#10182a; color:#ffffff; border:2px solid #1d4e89; border-radius:12px;"
             )
 
     def install_selected(self):
@@ -102,7 +102,7 @@ class StoreDialog(QDialog):
         else:
             cmd = "bash " + shlex.quote(app["pkg"])
         subprocess.Popen([
-            "xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "white",
+            "bash", "/opt/DebTv/scripts/terminal.sh",
             "-e", "bash", "-lc", cmd + "; echo; read -p 'Enter — закрыть' x",
         ])
 

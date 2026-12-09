@@ -35,6 +35,7 @@ CATEGORIES = [
              "fallback": {"kind": "py", "path": "/opt/DebTv/clients/iptv.py"}},
             {"name": "MPV", "icon": "MPV", "kind": "bin", "cmd": ["mpv"], "apt": "mpv"},
             {"name": "Celluloid", "icon": "CL", "kind": "bin", "cmd": ["celluloid"], "apt": "celluloid"},
+            {"name": "Mover.uz", "icon": "MV", "kind": "py", "path": "/opt/DebTv/clients/mover.py"},
         ],
     },
     {
@@ -52,7 +53,7 @@ CATEGORIES = [
             {"name": "Настройки", "icon": "SET", "kind": "dialog", "dialog": "settings"},
             {"name": "Магазин", "icon": "STR", "kind": "dialog", "dialog": "store"},
             {"name": "Файлы", "icon": "FS", "kind": "bin", "cmd": ["pcmanfm"], "apt": "pcmanfm"},
-            {"name": "Терминал", "icon": "SH", "kind": "bin", "cmd": ["xterm", "-fa", "DejaVu Sans Mono", "-fs", "16", "-bg", "black", "-fg", "#00ff88"]},
+            {"name": "Терминал", "icon": "SH", "kind": "bin", "cmd": ["bash", "/opt/DebTv/scripts/terminal.sh"]},
             {"name": "Аккаунт", "icon": "ID", "kind": "dialog", "dialog": "account"},
             {"name": "Питание", "icon": "PWR", "kind": "dialog", "dialog": "power"},
         ],

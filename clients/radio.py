@@ -6,11 +6,12 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QMainWindow, QPushButton, QVBoxLayout, QWidget,
 )
+
+from theme import boot
 
 PLAYLISTS = [
     Path.home() / ".config" / "debtv" / "radio.m3u",
@@ -49,20 +50,19 @@ class RadioClient(QMainWindow):
         self.setWindowTitle("Радио")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.showFullScreen()
-        self.setStyleSheet("background:#10140f; color:white;")
         self.stations = load_stations()
 
         root = QWidget()
         self.setCentralWidget(root)
         lay = QVBoxLayout(root)
         title = QLabel("Радио")
-        title.setFont(QFont("Arial", 32, QFont.Weight.Bold))
-        title.setStyleSheet("color:#88ff66;")
+        title.setObjectName("accent")
         lay.addWidget(title)
-        lay.addWidget(QLabel("Свои станции: ~/.config/debtv/radio.m3u"))
+        note = QLabel("Свои станции: ~/.config/debtv/radio.m3u")
+        note.setObjectName("hint")
+        lay.addWidget(note)
 
         self.list = QListWidget()
-        self.list.setFont(QFont("Arial", 20))
         for name, _url in self.stations:
             self.list.addItem(name)
         if not self.stations:
@@ -73,7 +73,6 @@ class RadioClient(QMainWindow):
         row = QHBoxLayout()
         self.url = QLineEdit()
         self.url.setPlaceholderText("http://stream...")
-        self.url.setFont(QFont("Arial", 16))
         row.addWidget(self.url)
         btn = QPushButton("Слушать")
         btn.clicked.connect(self.play)
@@ -101,5 +100,6 @@ class RadioClient(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    boot(app)
     win = RadioClient()
     sys.exit(app.exec())

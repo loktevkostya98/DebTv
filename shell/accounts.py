@@ -57,7 +57,6 @@ class AccountPicker(QDialog):
         self.setWindowTitle("Кто смотрит?")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.showFullScreen()
-        self.setStyleSheet("background:#07070f; color:white;")
         self.chosen = None
         self.data = _load()
         self._build()
@@ -71,8 +70,7 @@ class AccountPicker(QDialog):
         layout.setSpacing(28)
 
         title = QLabel("Кто смотрит?")
-        title.setFont(QFont("Arial", 42, QFont.Weight.Bold))
-        title.setStyleSheet("color:#00ffff;")
+        title.setObjectName("accent")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(title)
 
@@ -156,11 +154,9 @@ class AccountPicker(QDialog):
 def _ask_text(parent, title):
     dlg = QDialog(parent)
     dlg.setWindowTitle(title)
-    dlg.setStyleSheet("background:#111122; color:white;")
     lay = QVBoxLayout(dlg)
     lay.addWidget(QLabel(title))
     edit = QLineEdit()
-    edit.setFont(QFont("Arial", 18))
     lay.addWidget(edit)
     ok = QPushButton("OK")
     ok.clicked.connect(dlg.accept)
@@ -173,14 +169,12 @@ def _ask_text(parent, title):
 def _ask_pin(parent, optional=False):
     dlg = QDialog(parent)
     dlg.setWindowTitle("PIN")
-    dlg.setStyleSheet("background:#111122; color:white;")
     lay = QVBoxLayout(dlg)
     text = "PIN из 4 цифр" if not optional else "PIN из 4 цифр, можно пусто"
     lay.addWidget(QLabel(text))
     edit = QLineEdit()
     edit.setEchoMode(QLineEdit.EchoMode.Password)
     edit.setMaxLength(4)
-    edit.setFont(QFont("Arial", 24))
     lay.addWidget(edit)
     ok = QPushButton("OK")
     ok.clicked.connect(dlg.accept)

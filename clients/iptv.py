@@ -7,11 +7,12 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QMainWindow, QPushButton, QVBoxLayout, QWidget,
 )
+
+from theme import boot
 
 PLAYLISTS = [
     Path.home() / ".config" / "debtv" / "iptv.m3u",
@@ -50,7 +51,6 @@ class IptvClient(QMainWindow):
         self.setWindowTitle("Онлайн ТВ")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.showFullScreen()
-        self.setStyleSheet("background:#061018; color:white;")
         self.channels = load_channels()
 
         root = QWidget()
@@ -58,16 +58,14 @@ class IptvClient(QMainWindow):
         lay = QVBoxLayout(root)
 
         title = QLabel("Онлайн ТВ")
-        title.setFont(QFont("Arial", 32, QFont.Weight.Bold))
-        title.setStyleSheet("color:#33ccff;")
+        title.setObjectName("accent")
         lay.addWidget(title)
 
         hint = QLabel("Свой плейлист: ~/.config/debtv/iptv.m3u  |  Enter — смотреть")
-        hint.setStyleSheet("color:#99aabb;")
+        hint.setObjectName("hint")
         lay.addWidget(hint)
 
         self.list = QListWidget()
-        self.list.setFont(QFont("Arial", 20))
         for name, _url in self.channels:
             self.list.addItem(name)
         if not self.channels:
@@ -78,7 +76,6 @@ class IptvClient(QMainWindow):
         row = QHBoxLayout()
         self.url = QLineEdit()
         self.url.setPlaceholderText("https://...m3u8")
-        self.url.setFont(QFont("Arial", 16))
         row.addWidget(self.url)
         add = QPushButton("Смотреть ссылку")
         add.clicked.connect(self.play_url)
@@ -113,5 +110,6 @@ class IptvClient(QMainWindow):
 if __name__ == "__main__":
     os.environ.setdefault("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", "xcb"))
     app = QApplication(sys.argv)
+    boot(app)
     win = IptvClient()
     sys.exit(app.exec())
