@@ -27,8 +27,17 @@ enable_debian_components() {
 
 enable_debian_components
 apt-get update
-apt-get upgrade -y
-apt-get install -y \
+apt-get upgrade -y || true
+
+install_pkg() {
+  if apt-get install -y "$1"; then
+    return 0
+  fi
+  echo "Нет пакета $1, идём дальше"
+  return 0
+}
+
+for pkg in \
   xorg openbox lightdm \
   python3 python3-pip python3-venv python3-pyqt6 \
   git curl wget ca-certificates gnupg \
@@ -44,13 +53,14 @@ apt-get install -y \
   joystick xboxdrv \
   udev plymouth plymouth-themes \
   build-essential python3-dev \
-  pcmanfm xterm fonts-dejavu \
+  pcmanfm xterm fonts-dejavu fonts-firacode \
   yt-dlp ffmpeg \
-  cron sudo
-
-apt-get install -y strawberry smplayer audacious || true
-for pkg in libretro-snes9x libretro-nestopia libretro-genesisplusgx libretro-gambatte libretro-mgba libretro-pcsx-rearmed; do
-  apt-get install -y "$pkg" || echo "Нет пакета $pkg, идём дальше"
+  cron sudo \
+  strawberry smplayer audacious \
+  libretro-snes9x libretro-nestopia libretro-genesisplusgx \
+  libretro-gambatte libretro-mgba libretro-pcsx-rearmed
+do
+  install_pkg "$pkg"
 done
 
 if ! id -u debtv >/dev/null 2>&1; then
