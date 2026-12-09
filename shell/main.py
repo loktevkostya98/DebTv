@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-DebTv Shell v0.4
+DebTv Shell v0.5
 Кастомная оболочка. Делаем из старых ноутов пиздатую телеку!
-Реальный бар, свои клиенты, системный запуск.
+Реальный бар, свои клиенты, меню питания, системный запуск.
 """
 
 import sys
@@ -19,6 +19,7 @@ from PyQt6.QtGui import QFont
 
 from settings import SettingsDialog
 from store import StoreDialog
+from power import PowerMenu
 
 class TopBar(QFrame):
     def __init__(self):
@@ -54,7 +55,6 @@ class TopBar(QFrame):
     def update_info(self):
         self.clock.setText(datetime.now().strftime("%H:%M"))
 
-        # Батарея
         try:
             bat = psutil.sensors_battery()
             if bat:
@@ -66,11 +66,10 @@ class TopBar(QFrame):
         except:
             self.battery.setText("🔋 --%")
 
-        # Скорость сети
         try:
             curr = psutil.net_io_counters()
             delta = (curr.bytes_recv + curr.bytes_sent) - (self.prev_net.bytes_recv + self.prev_net.bytes_sent)
-            mbps = (delta * 8) / (2 * 1_000_000)  # за 2 сек
+            mbps = (delta * 8) / (2 * 1_000_000)
             self.net.setText(f"🌐 {mbps:.1f} Мбит/с")
             self.prev_net = curr
         except:
@@ -132,6 +131,7 @@ class DebTvShell(QMainWindow):
             ("Терминал", "💻", "#00ff00"),
             ("Эмуляторы", "🎮", "#ff00ff"),
             ("Магазин", "🛒", "#aa00ff"),
+            ("Питание", "⏻", "#ff4444"),
         ]
 
         self.icons = []
@@ -160,7 +160,6 @@ class DebTvShell(QMainWindow):
         elif name == "Кинопоиск":
             subprocess.Popen(["chromium", "--kiosk", "--app=https://www.kinopoisk.ru"])
         elif name == "IPTV":
-            # Простой плеер плейлистов или URL
             subprocess.Popen(["mpv", "--fullscreen", "--playlist=/opt/DebTv/configs/iptv.m3u"])
         elif name == "Файлы":
             subprocess.Popen(["pcmanfm", "--desktop-off"])
@@ -172,10 +171,18 @@ class DebTvShell(QMainWindow):
         elif name == "Настройки":
             dlg = SettingsDialog(self)
             dlg.exec()
+        elif name == "Питание":
+            dlg = PowerMenu(self)
+            dlg.exec()
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_F4):
             event.accept()
+            return
+        # Power на F12 или длинное нажатие можно добавить
+        if event.key() == Qt.Key.Key_F12:
+            dlg = PowerMenu(self)
+            dlg.exec()
             return
         super().keyPressEvent(event)
 
