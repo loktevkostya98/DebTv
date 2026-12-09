@@ -20,7 +20,7 @@ APPS = [
     {"cat": "Фильмы", "name": "SMPlayer", "source": "Debian", "kind": "apt", "pkg": "smplayer"},
     {"cat": "Фильмы", "name": "FreeTube", "source": "Flathub", "kind": "flatpak", "pkg": "io.freetubeapp.FreeTube"},
     {"cat": "Фильмы", "name": "Google Chrome (DRM)", "source": "Google", "kind": "apt", "pkg": "google-chrome-stable"},
-    {"cat": "Музыка", "name": "Spotify", "source": "Spotify repo", "kind": "apt", "pkg": "spotify-client"},
+    {"cat": "Музыка", "name": "Яндекс Музыка", "source": "Официальный deb", "kind": "script", "pkg": "/opt/DebTv/scripts/install_yandex_music.sh"},
     {"cat": "Музыка", "name": "YouTube Music Desktop", "source": "Flathub", "kind": "flatpak", "pkg": "app.ytmdesktop.ytmdesktop"},
     {"cat": "Музыка", "name": "Strawberry", "source": "Debian", "kind": "apt", "pkg": "strawberry"},
     {"cat": "Музыка", "name": "Audacious", "source": "Debian", "kind": "apt", "pkg": "audacious"},

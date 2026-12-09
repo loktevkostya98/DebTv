@@ -9,14 +9,14 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QProcess
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QMainWindow, QPushButton, QVBoxLayout, QWidget,
 )
 
 from theme import boot
-from web import open_web
+from web import browser_command
 
 PLAYLISTS = [
     Path("/opt/DebTv/configs/iptv.m3u"),
@@ -114,6 +114,7 @@ class IptvClient(QMainWindow):
         self.status = QLabel("Влево и вправо — раздел. Enter — смотреть.")
         self.status.setObjectName("hint")
         lay.addWidget(self.status)
+        self.player = None
         self.show_group()
         self.list.setFocus()
 
@@ -142,22 +143,35 @@ class IptvClient(QMainWindow):
             self.open_channel(url)
 
     def open_channel(self, url):
-        if not is_stream(url):
-            self.status.setText("Открываю страницу канала")
+        if self.player is not None and self.player.state() != QProcess.ProcessState.NotRunning:
+            self.player.kill()
+        if is_stream(url):
+            mpv = shutil.which("mpv")
+            if not mpv:
+                self.status.setText("mpv не установлен")
+                return
+            args = [
+                "--fullscreen", "--no-terminal", "--ytdl=no", "--cache=yes",
+                "--user-agent=Mozilla/5.0", url,
+            ]
+            program = mpv
+        else:
             try:
-                open_web(url)
+                cmd = browser_command(url, tablet=True)
             except Exception as exc:
                 self.status.setText(str(exc))
-            return
-        mpv = shutil.which("mpv")
-        if not mpv:
-            self.status.setText("mpv не установлен")
-            return
-        self.status.setText("Запускаю поток")
-        subprocess.Popen([
-            mpv, "--fullscreen", "--force-window=yes", "--no-terminal",
-            "--ytdl=no", "--cache=yes", "--user-agent=Mozilla/5.0", url,
-        ])
+                return
+            program, args = cmd[0], cmd[1:]
+        self.hide()
+        proc = QProcess(self)
+        proc.finished.connect(self._player_done)
+        proc.errorOccurred.connect(lambda *_: self._player_done())
+        self.player = proc
+        proc.start(program, args)
+
+    def _player_done(self, *_args):
+        self.showFullScreen()
+        self.list.setFocus()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:

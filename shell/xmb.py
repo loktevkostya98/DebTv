@@ -29,7 +29,7 @@ from shortcuts import build_categories, delete as delete_shortcut  # noqa: E402
 from splash import SplashScreen  # noqa: E402
 from store import StoreDialog  # noqa: E402
 from theme import boot  # noqa: E402
-from web import open_web  # noqa: E402
+from web import browser_command  # noqa: E402
 
 NAV_KEYS = {
     Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down,
@@ -112,24 +112,37 @@ class XMBView(QWidget):
 
     def _background(self, painter):
         width, height = self.width(), self.height()
-        gradient = QLinearGradient(0, 0, width, height)
-        gradient.setColorAt(0, QColor("#05060f"))
-        gradient.setColorAt(0.45, QColor("#0c0820"))
-        gradient.setColorAt(1, QColor("#140821"))
+        gradient = QLinearGradient(0, 0, 0, height)
+        gradient.setColorAt(0, QColor("#02030a"))
+        gradient.setColorAt(0.5, QColor("#071428"))
+        gradient.setColorAt(1, QColor("#120818"))
         painter.fillRect(self.rect(), gradient)
-        color = QColor(self.shell.color())
-        for band in range(3):
+        accent = QColor(self.shell.color())
+        spacing, anchor, _y, _pitch, _item = self._layout()
+        column_x = anchor + (self.shell.cat_index - self.anim_cat) * spacing
+        glow = QLinearGradient(column_x, 0, column_x, height)
+        soft = QColor(accent)
+        soft.setAlpha(80)
+        glow.setColorAt(0, QColor(0, 0, 0, 0))
+        glow.setColorAt(0.5, soft)
+        glow.setColorAt(1, QColor(0, 0, 0, 0))
+        painter.fillRect(int(column_x - 100), 0, 200, height, glow)
+        for band in range(6):
             path = QPainterPath()
-            base = height * (0.82 + band * 0.06)
-            path.moveTo(0, base)
-            for x in range(0, width + 20, 20):
-                y = base + math.sin(x * 0.012 + self.phase + band * 0.7) * (10 + band * 4)
-                path.lineTo(x, y)
-            stroke = QColor(color)
-            stroke.setAlpha(36 - band * 8)
-            painter.setPen(QPen(stroke, 2))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawPath(path)
+            base = height * (0.18 + band * 0.13)
+            path.moveTo(-40, height + 30)
+            path.lineTo(-40, base)
+            x = -40
+            while x <= width + 40:
+                wave = math.sin(x * 0.0032 + self.phase * 0.65 + band * 0.85) * (78 + band * 14)
+                wave += math.sin(x * 0.0105 - self.phase * 1.25 + band) * 24
+                path.lineTo(x, base + wave)
+                x += 32
+            path.lineTo(width + 40, height + 30)
+            path.closeSubpath()
+            fill = QColor(accent)
+            fill.setAlpha(14 + band * 8)
+            painter.fillPath(path, fill)
 
     def _status(self, painter):
         painter.setPen(QColor("#8d93a8"))
@@ -137,25 +150,46 @@ class XMBView(QWidget):
         painter.drawText(28, 36, self.shell.status_left)
         painter.drawText(self.width() - 360, 36, self.shell.status_right)
 
-    def _orb(self, painter, x, y, radius, color, text, bright):
-        glow = QRadialGradient(x, y, radius * 1.8)
-        c = QColor(color)
-        c.setAlpha(90 if bright else 30)
-        glow.setColorAt(0, c)
-        glow.setColorAt(1, QColor(0, 0, 0, 0))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(glow)
-        painter.drawEllipse(QPointF(x, y), radius * 1.7, radius * 1.7)
-        body = QRadialGradient(x - radius * 0.3, y - radius * 0.35, radius * 1.4)
-        body.setColorAt(0, QColor("#ffffff"))
-        body.setColorAt(0.25, QColor(color).lighter(130))
-        body.setColorAt(1, QColor(color).darker(160))
-        painter.setBrush(body)
-        painter.setPen(QPen(QColor("#ffffff") if bright else QColor(color), 2))
-        painter.drawEllipse(QPointF(x, y), radius, radius)
-        painter.setPen(QColor("#05060f") if bright else QColor("#ffffff"))
-        painter.setFont(QFont("DejaVu Sans", max(8, int(radius * 0.36)), QFont.Weight.Bold))
-        painter.drawText(QRectF(x - radius, y - radius, radius * 2, radius * 2), Qt.AlignmentFlag.AlignCenter, text[:2])
+    def _shape_for(self, cat_id):
+        return {"films": "film", "music": "note", "tv": "tv", "games": "pad"}.get(cat_id, "gear")
+
+    def _stroke(self, painter, color, width, alpha):
+        pen_color = QColor(color)
+        pen_color.setAlpha(alpha)
+        painter.setPen(QPen(
+            pen_color, width, Qt.PenStyle.SolidLine,
+            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin,
+        ))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+    def _shape(self, painter, shape, x, y, s):
+        if shape == "film":
+            painter.drawRoundedRect(QRectF(x - s, y - s * 0.72, s * 2, s * 1.44), 4, 4)
+            painter.drawLine(QPointF(x - s * 0.45, y - s * 0.72), QPointF(x - s * 0.45, y + s * 0.72))
+            painter.drawLine(QPointF(x + s * 0.45, y - s * 0.72), QPointF(x + s * 0.45, y + s * 0.72))
+        elif shape == "note":
+            painter.drawLine(QPointF(x + s * 0.42, y - s), QPointF(x + s * 0.42, y + s * 0.2))
+            painter.drawLine(QPointF(x + s * 0.42, y - s), QPointF(x - s * 0.2, y - s * 0.5))
+            painter.drawEllipse(QPointF(x - s * 0.05, y + s * 0.4), s * 0.42, s * 0.28)
+        elif shape == "tv":
+            painter.drawRoundedRect(QRectF(x - s, y - s * 0.72, s * 2, s * 1.2), 4, 4)
+            painter.drawLine(QPointF(x - s * 0.35, y + s * 0.55), QPointF(x, y + s))
+            painter.drawLine(QPointF(x + s * 0.35, y + s * 0.55), QPointF(x, y + s))
+        elif shape == "pad":
+            painter.drawRoundedRect(QRectF(x - s, y - s * 0.55, s * 2, s * 1.1), s * 0.45, s * 0.45)
+            painter.drawLine(QPointF(x - s * 0.5, y), QPointF(x - s * 0.05, y))
+            painter.drawLine(QPointF(x - s * 0.28, y - s * 0.22), QPointF(x - s * 0.28, y + s * 0.22))
+            painter.drawEllipse(QPointF(x + s * 0.35, y - s * 0.12), s * 0.09, s * 0.09)
+            painter.drawEllipse(QPointF(x + s * 0.55, y + s * 0.14), s * 0.09, s * 0.09)
+        else:
+            painter.drawEllipse(QPointF(x, y), s * 0.7, s * 0.7)
+            painter.drawEllipse(QPointF(x, y), s * 0.25, s * 0.25)
+
+    def _icon(self, painter, shape, x, y, size, color, bright):
+        self._stroke(painter, color, 8 if bright else 5, 180 if bright else 90)
+        self._shape(painter, shape, x, y, size)
+        self._stroke(painter, "#f4ffff" if bright else color, 2.3, 255)
+        self._shape(painter, shape, x, y, size)
 
     def _layout(self):
         width, height = max(self.width(), 640), max(self.height(), 480)
@@ -176,7 +210,7 @@ class XMBView(QWidget):
                 continue
             active = index == shell.cat_index
             color = CAT_COLOR.get(cat["id"], "#00ffff")
-            self._orb(painter, x, y, 32 if active else 24, color, cat["title"][:1], active)
+            self._icon(painter, self._shape_for(cat["id"]), x, y, 26 if active else 20, color, active)
             if 90 < x < self.width() - 90:
                 painter.setPen(QColor("#ffffff") if active else QColor("#8d93a8"))
                 painter.setFont(QFont("DejaVu Sans", 15 if active else 12, QFont.Weight.Bold))
@@ -199,8 +233,7 @@ class XMBView(QWidget):
             if y < _cat_y + 70 or y > self.height() - 16:
                 continue
             active = index == shell.item_index
-            radius = 26 if active else 18
-            self._orb(painter, x, y, radius, color, item.get("icon", "•"), active)
+            self._icon(painter, self._shape_for(shell.categories[shell.cat_index]["id"]), x, y, 18 if active else 13, color, active)
             painter.setPen(QColor("#ffffff") if active else QColor("#c5c8d4"))
             painter.setFont(QFont("DejaVu Sans", 20 if active else 15, QFont.Weight.Bold))
             painter.drawText(
@@ -321,8 +354,7 @@ class DebTvXMB(QMainWindow):
         kind = item["kind"]
         try:
             if kind == "web":
-                open_web(item["url"], drm=item.get("drm", False))
-                self.lower()
+                self._spawn(browser_command(item["url"], drm=item.get("drm", False), tablet=item.get("tablet", False)))
                 return
             if kind == "py":
                 self._spawn([sys.executable, item["path"]])

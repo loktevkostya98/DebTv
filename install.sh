@@ -166,6 +166,7 @@ EOF
 bash /opt/DebTv/scripts/setup_gamepads.sh || true
 bash /opt/DebTv/scripts/setup_boot.sh || true
 bash /opt/DebTv/scripts/setup_terminal.sh || true
+bash /opt/DebTv/scripts/install_yandex_music.sh || true
 
 echo "0 */6 * * * root /opt/DebTv/scripts/auto_update.sh >> /var/log/debtv-update.log 2>&1" > /etc/cron.d/debtv-update
 chmod 644 /etc/cron.d/debtv-update
