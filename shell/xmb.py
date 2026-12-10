@@ -13,7 +13,7 @@ import time
 import psutil
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF, QProcess
 from PyQt6.QtGui import (
-    QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient,
+    QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen,
 )
 from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget
 
@@ -26,7 +26,6 @@ from power import PowerMenu  # noqa: E402
 from settings import SettingsDialog  # noqa: E402
 from shortcut_dialog import ShortcutDialog  # noqa: E402
 from shortcuts import build_categories, delete as delete_shortcut  # noqa: E402
-from splash import SplashScreen  # noqa: E402
 from store import StoreDialog  # noqa: E402
 from theme import boot  # noqa: E402
 from web import browser_command  # noqa: E402
@@ -104,10 +103,15 @@ class XMBView(QWidget):
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        self._background(painter)
-        self._status(painter)
-        self._categories(painter)
-        self._items(painter)
+        try:
+            self._background(painter)
+            self._status(painter)
+            self._categories(painter)
+            self._items(painter)
+        except Exception as exc:
+            painter.setPen(QColor("#ff5566"))
+            painter.setFont(QFont("DejaVu Sans", 18))
+            painter.drawText(40, 80, "Ошибка отрисовки: " + str(exc)[:180])
         painter.end()
 
     def _background(self, painter):
@@ -116,7 +120,7 @@ class XMBView(QWidget):
         gradient.setColorAt(0, QColor("#02030a"))
         gradient.setColorAt(0.5, QColor("#071428"))
         gradient.setColorAt(1, QColor("#120818"))
-        painter.fillRect(self.rect(), gradient)
+        painter.fillRect(self.rect(), QBrush(gradient))
         accent = QColor(self.shell.color())
         spacing, anchor, _y, _pitch, _item = self._layout()
         column_x = anchor + (self.shell.cat_index - self.anim_cat) * spacing
@@ -126,7 +130,7 @@ class XMBView(QWidget):
         glow.setColorAt(0, QColor(0, 0, 0, 0))
         glow.setColorAt(0.5, soft)
         glow.setColorAt(1, QColor(0, 0, 0, 0))
-        painter.fillRect(int(column_x - 100), 0, 200, height, glow)
+        painter.fillRect(QRectF(column_x - 100, 0, 200, height), QBrush(glow))
         for band in range(6):
             path = QPainterPath()
             base = height * (0.18 + band * 0.13)
@@ -503,18 +507,23 @@ def _flatpak_installed(app_id):
 def main():
     app = QApplication(sys.argv)
     boot(app)
-    splash = SplashScreen()
-    splash.show()
-    app.processEvents()
-
-    def start():
-        splash.close()
+    try:
         pick_profile()
         app.shell = DebTvXMB()
-        app.shell.show()
+        app.shell.showFullScreen()
         QTimer.singleShot(8000, lambda: start_job("upgrade"))
-
-    QTimer.singleShot(2400, start)
+    except Exception:
+        import traceback
+        from PyQt6.QtWidgets import QLabel
+        label = QLabel(traceback.format_exc())
+        label.setWordWrap(True)
+        label.setStyleSheet("background:#140810; color:#ff6677; font-size:18px; padding:24px;")
+        label.showFullScreen()
+        app.crash = label
+        Path = __import__("pathlib").Path
+        log = Path.home() / ".config" / "debtv" / "shell.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(traceback.format_exc(), encoding="utf-8")
     sys.exit(app.exec())
 
 
